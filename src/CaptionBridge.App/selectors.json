@@ -1,0 +1,25 @@
+{
+  // How Caption Bridge finds Teams live captions through UI Automation.
+  // DRAFT: these defaults are a best guess. Replace them with what TeamsUiaDump --find shows
+  // (ancestor chain of a caption line). Edit via tray > Settings > "Edit selectors.json".
+  //
+  // Each selector matches a node; every condition that is set must match (regexes are case-insensitive):
+  //   Scope: "Children" | "Descendants", ControlType, AutomationId, AutomationIdRegex,
+  //   ClassNameRegex, NameRegex, RequireText (true = must contain some text)
+  "ProcessNames": [ "ms-teams", "Teams" ],
+
+  // Path from the Teams window to the caption list; each step searches inside the previous match.
+  "Container": [
+    { "Scope": "Descendants", "NameRegex": "^\\s*(live )?captions\\s*$" }
+  ],
+
+  // Caption items inside the container.
+  "Item": { "Scope": "Children", "RequireText": true },
+
+  // null = heuristic: the speaker is the first text in the item (when it has 2+), the caption is the last text.
+  "Speaker": null,
+  "Text": null,
+
+  // Teams shows the name only on the first of consecutive lines from the same person.
+  "InheritSpeaker": true
+}

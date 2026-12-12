@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+dumps/
+publish/
+appsettings.*.local.json
+*.log

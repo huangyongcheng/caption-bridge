@@ -1,0 +1,15 @@
+{
+  // Terms the translator must keep exactly as written (product names, people, acronyms).
+  "DoNotTranslate": [
+    "Microsoft Teams",
+    "Azure DevOps",
+    "Jira",
+    "Sprint",
+    "PR"
+  ],
+  // Preferred Vietnamese for specific English terms.
+  "Preferred": {
+    "deadline": "hạn chót",
+    "stand-up": "họp nhanh đầu ngày"
+  }
+}
