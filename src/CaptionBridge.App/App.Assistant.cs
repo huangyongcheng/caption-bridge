@@ -20,6 +20,7 @@ namespace CaptionBridge.App;
 public partial class App
 {
     private volatile IMeetingAnalyzer? _analyzer;
+    private volatile IMeetingChat? _chat;
     private AssistantViewModel _assistantVm = null!;
     private AssistantWindow _assistant = null!;
     private DispatcherTimer _assistTimer = null!;
@@ -51,7 +52,9 @@ public partial class App
     private IMeetingAnalyzer? CreateAnalyzer()
     {
         var key = ReadApiKey();
+        _chat = null;
         if (key == null && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))) return null;
+        _chat = new ClaudeMeetingChat(_config.Analysis, key, _loggerFactory.CreateLogger<ClaudeMeetingChat>());
         return new ClaudeMeetingAnalyzer(_config.Analysis, key, _loggerFactory.CreateLogger<ClaudeMeetingAnalyzer>());
     }
 
@@ -202,6 +205,7 @@ public partial class App
             () => _config.Transcript.ResolveFolder(),
             () => _config.Transcript.MeetingTypes,
             () => _analyzer,
+            () => _chat,
             () => { lock (_transcriptGate) return _transcript?.Folder; }).Show();
     }
 }

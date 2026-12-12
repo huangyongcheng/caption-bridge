@@ -39,6 +39,7 @@ public partial class MeetingsWindow : Window
     private readonly Func<string> _root;
     private readonly Func<IReadOnlyList<string>> _types;
     private readonly Func<IMeetingAnalyzer?> _analyzer;
+    private readonly Func<IMeetingChat?> _chat;
     private readonly Func<string?> _liveFolder;
     private readonly Dictionary<string, string> _searchText = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<MeetingRecord> _all = Array.Empty<MeetingRecord>();
@@ -47,16 +48,19 @@ public partial class MeetingsWindow : Window
     private bool _loading;
 
     /// <param name="liveFolder">Folder of the meeting being recorded right now, if any (it can't be moved or deleted here).</param>
-    public MeetingsWindow(Func<string> root, Func<IReadOnlyList<string>> types, Func<IMeetingAnalyzer?> analyzer, Func<string?> liveFolder)
+    public MeetingsWindow(Func<string> root, Func<IReadOnlyList<string>> types, Func<IMeetingAnalyzer?> analyzer,
+        Func<IMeetingChat?> chat, Func<string?> liveFolder)
     {
         InitializeComponent();
+        _chat = chat;
+        BuildStarters();
         _root = root;
         _types = types;
         _analyzer = analyzer;
         _liveFolder = liveFolder;
         Loaded += (_, _) => Reload(null);
         Activated += (_, _) => { if (IsLoaded) Reload(_current?.Record.Folder); };
-        Closed += (_, _) => _analysis?.Cancel();
+        Closed += (_, _) => { _analysis?.Cancel(); _ask?.Cancel(); };
     }
 
     // ---------- list ----------
@@ -163,6 +167,7 @@ public partial class MeetingsWindow : Window
         FullText.Text = ReadOrEmpty(m.FullPath);
         EnglishText.Text = ReadOrEmpty(m.EnglishPath);
         if (!sameMeeting || _analysis == null) ShowAnalysis(ReadOrEmpty(m.AnalysisPath));
+        if (!sameMeeting) LoadChat(m);
 
         _loading = true;
         MoveBox.ItemsSource = _types().Where(t => !SameType(t, m.Type)).ToList();
@@ -267,6 +272,7 @@ public partial class MeetingsWindow : Window
         {
             0 => (AnalysisText.Text, "analysis"),
             1 => (FullText.Text, "Vietnamese + English transcript"),
+            3 => (_turns.Count == 0 ? "" : MeetingQa.ToMarkdown($"{_current?.Record.Type} {_current?.Record.Name}", _turns), "questions and answers"),
             _ => (EnglishText.Text, "English transcript"),
         };
         if (text.Length == 0)

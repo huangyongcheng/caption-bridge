@@ -87,8 +87,9 @@ Settings are in the `Analysis` section of appsettings.json. `Analysis.Model` is 
 Tray → **Meetings…**, or the **🗂 Meetings** button on the overlay.
 
 - Left: every saved meeting, newest first, with its type, length, line count and speakers. Filter by type with the chips; the search box looks in dates, speakers and the transcript text. The meeting being recorded is marked **LIVE**; ✨ marks meetings that have an AI analysis.
-- Right: the selected meeting, with three tabs: **AI analysis**, **Vietnamese + English**, **English only**.
+- Right: the selected meeting, with four tabs: **AI analysis**, **Vietnamese + English**, **English only**, **Ask AI**.
 - **Analyze with AI** sends the English transcript to Claude and saves the result as `… - analysis.md` (summary, key points, decisions, action items, follow-up questions).
+- **Ask AI** tab: ask anything about the selected meeting (Vietnamese or English; Enter sends, Shift+Enter is a new line). The answer is in Vietnamese, streams in as it is written, and uses only the transcript: if the transcript does not say, the answer says so. Each fact carries the timestamp of its line, e.g. `[10:02:31]`; click it to jump to that line in the Vietnamese + English tab. Follow-up questions work (the last 12 turns are sent along). The buttons above the box are ready-made questions. Questions and answers are saved as `… - qa.md` in the meeting's folder and shown again next time; **Clear** deletes them. It also works on the meeting being recorded: each question reads the transcript as it is at that moment.
 - **Copy** copies the tab you are looking at. **Open folder** shows the files in Explorer.
 - **Move to** re-files a finished meeting under another type (folder and file names change). **Delete** sends the meeting's folder to the Recycle Bin. Both are disabled for the meeting being recorded: use the overlay's meeting-type picker for that one.
 

@@ -99,6 +99,7 @@
             <Setter Property="Padding" Value="14,10" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Background" Value="White" />
+            <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
         </Style>
     </Window.Resources>
 
@@ -217,6 +218,36 @@
                     </TabItem>
                     <TabItem Header="  English only  ">
                         <TextBox x:Name="EnglishText" Style="{StaticResource Reader}" />
+                    </TabItem>
+                    <TabItem Header="  💬 Ask AI  ">
+                        <DockPanel Background="#FFF7F9FC">
+                            <DockPanel DockPanel.Dock="Bottom" Margin="12,6,12,12">
+                                <Button DockPanel.Dock="Right" x:Name="AskButton" Content="Send  ⏎" Click="OnAsk"
+                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" VerticalAlignment="Bottom" />
+                                <Grid>
+                                    <TextBox x:Name="AskBox" Padding="10,8" FontSize="14" TextWrapping="Wrap" MaxHeight="96"
+                                             BorderBrush="{StaticResource Line}" VerticalScrollBarVisibility="Auto"
+                                             PreviewKeyDown="OnAskKeyDown" />
+                                    <TextBlock Text="Hỏi về cuộc họp này…  (Enter để gửi)" Foreground="{StaticResource Muted}" FontSize="14"
+                                               IsHitTestVisible="False" Margin="13,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=AskBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                            <WrapPanel DockPanel.Dock="Bottom" x:Name="AskStarters" Margin="12,6,12,0" />
+                            <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="ChatPanel" Margin="14,12,14,4" />
+                            </ScrollViewer>
+                        </DockPanel>
                     </TabItem>
                 </TabControl>
             </Border>

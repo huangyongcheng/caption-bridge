@@ -11,6 +11,8 @@ public sealed record MeetingRecord(
     public string Name => Path.GetFileName(Folder);
     public bool HasAnalysis => AnalysisPath != null;
     /// <summary>Where the analysis of this meeting is (or would be) saved.</summary>
+    /// <summary>Questions asked about this meeting and their answers.</summary>
+    public string QaPath => Path.Combine(Folder, $"{Type} {Name}{MeetingLibrary.QaSuffix}");
     public string AnalysisTarget => AnalysisPath ?? Path.Combine(Folder, $"{Type} {Name}{MeetingLibrary.AnalysisSuffix}");
 }
 
@@ -23,6 +25,7 @@ public static class MeetingLibrary
     public const string FullSuffix = " - full.txt";
     public const string EnglishSuffix = " - en.txt";
     public const string AnalysisSuffix = " - analysis.md";
+    public const string QaSuffix = " - qa.md";
 
     private static readonly Regex Line = new(@"^\[(\d\d:\d\d:\d\d)\] (?:([^:\[\]]{1,50}): )?", RegexOptions.Compiled);
 

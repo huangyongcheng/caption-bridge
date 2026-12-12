@@ -139,3 +139,30 @@ public class MeetingLibraryTests
         }
     }
 }
+
+public class MeetingQaTests
+{
+    [Fact]
+    public void Round_trips_questions_and_answers()
+    {
+        var turns = new[]
+        {
+            new QaTurn(new DateTime(2026, 12, 12, 12, 5, 0), "Ai sửa lỗi đăng nhập?", "Bob Tran sẽ sửa hôm nay [10:02:27].\n- QA đã báo lỗi này"),
+            new QaTurn(new DateTime(2026, 12, 12, 12, 6, 0), "Dòng lạ:\n## Q · giả", "### A\nvẫn là câu trả lời"),
+        };
+
+        var parsed = MeetingQa.Parse(MeetingQa.ToMarkdown("AI-Daily 2026-12-12 10-02", turns));
+
+        Assert.Equal(turns, parsed);
+    }
+
+    [Fact]
+    public void Finds_timestamps_in_an_answer()
+    {
+        var found = MeetingQa.Timestamp().Matches("Hạn là thứ Sáu [10:02:34], có rủi ro [10:02:39].").Select(m => m.Groups[1].Value);
+        Assert.Equal(["10:02:34", "10:02:39"], found);
+    }
+
+    [Fact]
+    public void Empty_or_foreign_text_gives_no_turns() => Assert.Empty(MeetingQa.Parse("# something else\n\ntext"));
+}
