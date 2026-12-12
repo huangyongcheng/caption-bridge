@@ -45,7 +45,6 @@ public sealed class OverlayOptions
     public double FontSize { get; set; } = 22;
     /// <summary>Background opacity, 0–1 (text stays fully opaque).</summary>
     public double Opacity { get; set; } = 0.75;
-    public int Lines { get; set; } = 4;
     public bool ShowOriginal { get; set; } = true;
     public bool ClickThrough { get; set; }
     public string ClickThroughHotkey { get; set; } = "Ctrl+Alt+T";
@@ -62,14 +61,40 @@ public sealed class TranscriptOptions
     public bool Enabled { get; set; } = true;
     /// <summary>Empty: %USERPROFILE%\Documents\TeamsCaptions.</summary>
     public string Folder { get; set; } = "";
+    /// <summary>One sub-folder per meeting type; pick the type from the tray before (or during) the meeting.</summary>
+    public List<string> MeetingTypes { get; set; } = new() { "AI-Factory", "AI-Daily", "Meeting-Up", "Chapterlead" };
+    /// <summary>Current meeting type (sub-folder for the next transcript).</summary>
+    public string MeetingType { get; set; } = "AI-Daily";
+    /// <summary>Also write a bilingual .srt subtitle file.</summary>
+    public bool Srt { get; set; }
 
     public string ResolveFolder() => string.IsNullOrWhiteSpace(Folder)
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TeamsCaptions")
         : Environment.ExpandEnvironmentVariables(Folder);
 }
 
+/// <summary>The AI assistant: live summary and suggested questions, and analysis of saved meetings.</summary>
+public sealed class AnalysisOptions
+{
+    public string Model { get; set; } = "claude-haiku-5-5";
+    /// <summary>The assistant panel is open: analyse the meeting while it runs.</summary>
+    public bool PanelVisible { get; set; }
+    /// <summary>Shortest time between two live analyses.</summary>
+    public int IntervalSeconds { get; set; } = 45;
+    /// <summary>New caption lines needed before the live analysis is refreshed.</summary>
+    public int MinNewLines { get; set; } = 4;
+    public int TimeoutSeconds { get; set; } = 45;
+    public int MaxTokens { get; set; } = 3000;
+    /// <summary>Panel placement; NaN = top-right of the primary screen.</summary>
+    public double Left { get; set; } = double.NaN;
+    public double Top { get; set; } = double.NaN;
+    public double Width { get; set; } = 420;
+    public double Height { get; set; } = 520;
+}
+
 public sealed class AppConfig
 {
+    public AnalysisOptions Analysis { get; set; } = new();
     public ReaderOptions Reader { get; set; } = new();
     public TranslatorOptions Translator { get; set; } = new();
     public OverlayOptions Overlay { get; set; } = new();

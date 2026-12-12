@@ -15,6 +15,24 @@ public partial class OverlayWindow : Window
     private HwndSource? _source;
     private int _nextHotkeyId = 0xB000;
 
+    /// <summary>The user picked a meeting type in the overlay.</summary>
+    public event Action<string>? MeetingTypeChosen;
+
+    private void OnMeetingTypeButton(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string type }) MeetingTypeChosen?.Invoke(type);
+    }
+
+    public event Action? MeetingsClicked;
+    public event Action? AssistantClicked;
+    private void OnMeetingsButton(object sender, RoutedEventArgs e) => MeetingsClicked?.Invoke();
+    private void OnAssistantButton(object sender, RoutedEventArgs e) => AssistantClicked?.Invoke();
+
+    private void OnDismissMeetingAsk(object sender, RoutedEventArgs e) => _vm.AskMeetingType = false;
+
+    /// <summary>Footer button: open the picker bar again (toggle).</summary>
+    private void OnMeetingTypeMenu(object sender, RoutedEventArgs e) => _vm.AskMeetingType = !_vm.AskMeetingType;
+
     /// <summary>Hotkey registration problems, for the tray to report.</summary>
     public event Action<string>? HotkeyError;
 
@@ -34,6 +52,17 @@ public partial class OverlayWindow : Window
     }
 
     private IntPtr Handle => new WindowInteropHelper(this).Handle;
+
+    // Follow the newest line, unless the user scrolled back with the mouse wheel.
+    private bool _followNewest = true;
+
+    private void OnScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0)
+            _followNewest = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 1; // user scrolled
+        else if (_followNewest)
+            Scroller.ScrollToEnd(); // content or window size changed
+    }
 
     public void ApplyPlacement(OverlayOptions o)
     {

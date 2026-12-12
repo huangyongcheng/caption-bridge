@@ -181,14 +181,64 @@ public class TranscriptFormatTests
         var dir = Path.Combine(Path.GetTempPath(), "cb-tests-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var w = new TranscriptWriter(dir, Start, NullLogger<TranscriptWriter>.Instance);
+            var w = new TranscriptWriter(dir, "AI-Daily", Start, NullLogger<TranscriptWriter>.Instance);
             w.Add(new CaptionTranslation("L1", "Alice", "We ship Monday", "Thứ Hai", false, Start, Start.AddSeconds(1), TimeSpan.Zero));
             w.Add(new CaptionTranslation("L1", "Alice", "We ship Monday morning", "Sáng thứ Hai", false, Start, Start.AddSeconds(2), TimeSpan.Zero));
             Assert.Equal(1, w.Count);
-            var txt = File.ReadAllText(w.TxtPath);
+            var txt = File.ReadAllText(w.FullPath);
             Assert.Contains("Sáng thứ Hai", txt);
             Assert.DoesNotContain("(EN) We ship Monday\r", txt);
-            Assert.True(File.Exists(w.SrtPath));
+            Assert.False(File.Exists(w.SrtPath)); // off by default
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Writer_makes_one_folder_per_meeting_with_full_and_english_files()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cb-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var w = new TranscriptWriter(dir, "AI-Factory", Start, NullLogger<TranscriptWriter>.Instance);
+            w.Add(new CaptionTranslation("L1", "Alice", "Hello team", "Chào cả nhóm", false, Start, Start.AddSeconds(1), TimeSpan.Zero));
+
+            var stamp = Start.ToLocalTime().ToString("yyyy-MM-dd HH-mm");
+            Assert.Equal(Path.Combine(dir, "AI-Factory", stamp), w.Folder);
+            Assert.Equal(2, Directory.GetFiles(w.Folder).Length);
+            Assert.Contains("Chào cả nhóm", File.ReadAllText(w.FullPath));
+            var en = File.ReadAllText(w.EnglishPath);
+            Assert.Contains("Alice: Hello team", en);
+            Assert.DoesNotContain("Chào", en);
+
+            // A second meeting in the same minute gets its own folder.
+            var w2 = new TranscriptWriter(dir, "AI-Factory", Start, NullLogger<TranscriptWriter>.Instance);
+            Assert.NotEqual(w.Folder, w2.Folder);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Changing_meeting_type_moves_the_files()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cb-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var w = new TranscriptWriter(dir, "AI-Daily", Start, NullLogger<TranscriptWriter>.Instance);
+            w.Add(new CaptionTranslation("L1", "Bob", "Status update", "Cập nhật", false, Start, Start.AddSeconds(1), TimeSpan.Zero));
+            var oldFolder = w.Folder;
+
+            w.ChangeMeetingType("Chapterlead");
+
+            Assert.False(Directory.Exists(oldFolder));
+            Assert.StartsWith(Path.Combine(dir, "Chapterlead"), w.Folder);
+            Assert.Contains("Bob: Status update", File.ReadAllText(w.EnglishPath));
+            Assert.Contains("Chapterlead", Path.GetFileName(w.FullPath));
         }
         finally
         {

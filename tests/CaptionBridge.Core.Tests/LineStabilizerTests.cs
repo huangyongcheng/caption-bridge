@@ -178,6 +178,21 @@ public class LineStabilizerTests
     }
 
     [Fact]
+    public void Line_keeps_its_speaker_when_the_named_line_above_scrolls_out()
+    {
+        var s = Create();
+        // Second line has no name in Teams; the extractor inherited "Bob" from the line above.
+        s.Update([Item("a", "Bob", "First"), Item("b", "Bob", "Second")], At(0));
+        var secondId = s.Tick(At(800)).Single(e => e.Text == "Second").LineId;
+
+        // "a" scrolls out: "b" is now the top line and has no name to inherit.
+        var events = s.Update([Item("b", "", "Second"), Item("c", "Alice", "Third")], At(1000));
+        Assert.DoesNotContain(events, e => e.LineId == secondId);
+        var third = s.Tick(At(1800)).Single();
+        Assert.Equal("Third", third.Text);
+    }
+
+    [Fact]
     public void Each_line_gets_its_own_id()
     {
         var s = Create();
@@ -192,4 +207,15 @@ public class LineStabilizerTests
     [InlineData("Xin chào — bạn", "xin chào bạn")]
     [InlineData("state-of-the-art", "state of the art")]
     public void Normalize(string input, string expected) => Assert.Equal(expected, LineStabilizer.Normalize(input));
+
+    [Fact]
+    public void Line_ids_do_not_repeat_across_stabilizers()
+    {
+        // The reader makes a new stabilizer on every restart; the transcript keeps lines by id.
+        var first = Create();
+        first.Update([Item("a", "Alice", "One")], At(0));
+        var second = Create();
+        second.Update([Item("a", "Alice", "Two")], At(0));
+        Assert.NotEqual(first.Flush(At(100)).Single().LineId, second.Flush(At(100)).Single().LineId);
+    }
 }

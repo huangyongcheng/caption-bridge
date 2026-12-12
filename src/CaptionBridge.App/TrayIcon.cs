@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -14,8 +15,17 @@ public sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem _startStop;
     private readonly ToolStripMenuItem _overlay;
     private readonly ToolStripMenuItem _clickThrough;
+    private readonly ToolStripMenuItem _simulator;
+    private readonly ToolStripMenuItem _meetingType;
+    private readonly ToolStripMenuItem _assistant;
+    private string _meetingTypesKey = "";
 
     public event Action? StartStopClicked;
+    public event Action? SimulatorClicked;
+    public event Action<string>? MeetingTypeClicked;
+    public event Action? NewTranscriptClicked;
+    public event Action? MeetingsClicked;
+    public event Action? AssistantClicked;
     public event Action? ToggleOverlayClicked;
     public event Action? ClickThroughClicked;
     public event Action? SettingsClicked;
@@ -30,6 +40,9 @@ public sealed class TrayIcon : IDisposable
         _startStop = new ToolStripMenuItem("Stop reading", null, (_, _) => StartStopClicked?.Invoke());
         _overlay = new ToolStripMenuItem("Hide overlay", null, (_, _) => ToggleOverlayClicked?.Invoke());
         _clickThrough = new ToolStripMenuItem("Click-through", null, (_, _) => ClickThroughClicked?.Invoke());
+        _simulator = new ToolStripMenuItem("Test with simulated captions", null, (_, _) => SimulatorClicked?.Invoke());
+        _meetingType = new ToolStripMenuItem("Meeting type");
+        _assistant = new ToolStripMenuItem("AI assistant (summary + questions)", null, (_, _) => AssistantClicked?.Invoke());
 
         var menu = new ContextMenuStrip();
         menu.Items.AddRange(new ToolStripItem[]
@@ -37,6 +50,14 @@ public sealed class TrayIcon : IDisposable
             _startStop,
             _overlay,
             _clickThrough,
+            new ToolStripSeparator(),
+            _meetingType,
+            new ToolStripMenuItem("Start new transcript", null, (_, _) => NewTranscriptClicked?.Invoke()),
+            new ToolStripSeparator(),
+            _assistant,
+            new ToolStripMenuItem("Meetings…", null, (_, _) => MeetingsClicked?.Invoke()),
+            new ToolStripSeparator(),
+            _simulator,
             new ToolStripSeparator(),
             new ToolStripMenuItem("Settings…", null, (_, _) => SettingsClicked?.Invoke()),
             new ToolStripMenuItem("Open transcripts folder", null, (_, _) => OpenTranscriptsClicked?.Invoke()),
@@ -54,10 +75,39 @@ public sealed class TrayIcon : IDisposable
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => ToggleOverlayClicked?.Invoke();
+
+        // Diagnostics: shows in the log whether the menu opened and which item (if any) was clicked.
+        menu.Opened += (_, _) => Trace?.Invoke("Tray menu opened");
+        menu.Closed += (_, e) => Trace?.Invoke($"Tray menu closed ({e.CloseReason})");
+        menu.ItemClicked += (_, e) => Trace?.Invoke($"Tray menu item clicked: {e.ClickedItem?.Text}");
+        _icon.MouseUp += (_, e) => Trace?.Invoke($"Tray icon mouse up: {e.Button}");
     }
 
-    public void Update(bool reading, bool overlayVisible, bool clickThrough, string status)
+    /// <summary>Debug-level diagnostics sink, set by the app.</summary>
+    public Action<string>? Trace { get; set; }
+
+    public void Update(bool reading, bool overlayVisible, bool clickThrough, string status, bool simulating = false,
+        IReadOnlyList<string>? meetingTypes = null, string meetingType = "", bool assistant = false)
     {
+        _assistant.Checked = assistant;
+        if (meetingTypes != null)
+        {
+            var key = string.Join("|", meetingTypes);
+            if (key != _meetingTypesKey)
+            {
+                _meetingTypesKey = key;
+                _meetingType.DropDownItems.Clear();
+                foreach (var type in meetingTypes)
+                {
+                    var name = type;
+                    _meetingType.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => MeetingTypeClicked?.Invoke(name)));
+                }
+            }
+            foreach (ToolStripMenuItem item in _meetingType.DropDownItems)
+                item.Checked = string.Equals(item.Text, meetingType, StringComparison.OrdinalIgnoreCase);
+            _meetingType.Text = $"Meeting type: {meetingType}";
+        }
+        _simulator.Text = simulating ? "Stop simulated captions" : "Test with simulated captions";
         _startStop.Text = reading ? "Stop reading" : "Start reading";
         _overlay.Text = overlayVisible ? "Hide overlay" : "Show overlay";
         _clickThrough.Checked = clickThrough;

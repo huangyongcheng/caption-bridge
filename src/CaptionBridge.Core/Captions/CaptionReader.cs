@@ -126,8 +126,11 @@ public sealed class CaptionReader : IDisposable
                             emptyPolls = 0;
                         }
                     }
-                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    catch (Exception ex)
                     {
+                        // Stopping (e.g. app exit, which also closes the simulator window): not an error,
+                        // and the final Flush below still runs so the last line reaches the transcript.
+                        if (ct.IsCancellationRequested) break;
                         _log.LogInformation("Caption pane lost ({Error}); searching again", ex.GetType().Name);
                         container = null;
                         nextSearch = DateTime.MinValue;

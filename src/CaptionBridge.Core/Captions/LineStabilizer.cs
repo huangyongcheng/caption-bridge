@@ -43,7 +43,9 @@ public sealed class LineStabilizer(StabilizerOptions options)
 
     private readonly Dictionary<string, Tracked> _byKey = new();
     private readonly Dictionary<string, DateTimeOffset> _recentFinals = new();
-    private int _nextId;
+    // Shared by all instances: the reader makes a new stabilizer each time it (re)starts, and the overlay
+    // and transcript keep lines by id across restarts, so ids must never repeat within one app run.
+    private static long _nextId;
 
     public StabilizerOptions Options { get; } = options;
 
@@ -64,7 +66,7 @@ public sealed class LineStabilizer(StabilizerOptions options)
             {
                 t = new Tracked
                 {
-                    LineId = $"L{++_nextId}",
+                    LineId = $"L{Interlocked.Increment(ref _nextId)}",
                     Speaker = item.Speaker,
                     Text = item.Text,
                     StartedAt = now,
@@ -88,9 +90,12 @@ public sealed class LineStabilizer(StabilizerOptions options)
                 continue;
             }
 
-            if (t.Speaker == item.Speaker && t.Text == item.Text) continue;
+            // Teams shows the name only on the first of consecutive lines; when that line scrolls out,
+            // the next one has no name any more. A known speaker is never replaced by an empty one.
+            var speaker = item.Speaker.Length == 0 ? t.Speaker : item.Speaker;
+            if (t.Speaker == speaker && t.Text == item.Text) continue;
 
-            t.Speaker = item.Speaker;
+            t.Speaker = speaker;
             t.Text = item.Text;
             t.LastChanged = now;
 

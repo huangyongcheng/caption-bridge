@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -24,6 +25,9 @@ namespace CaptionBridge.App;
 public partial class App : System.Windows.Application
 {
     private static readonly TimeSpan NewMeetingGap = TimeSpan.FromMinutes(15);
+    /// <summary>How long the "which meeting is this?" bar stays up; after that the current type is kept.</summary>
+    private static readonly TimeSpan AskMeetingTypeFor = TimeSpan.FromMinutes(5);
+    private DispatcherTimer _askTimer = null!;
 
     private Mutex? _singleInstance;
     private ILoggerFactory _loggerFactory = null!;
@@ -86,6 +90,11 @@ public partial class App : System.Windows.Application
         _overlay = new OverlayWindow(_overlayVm);
         _overlay.ApplyPlacement(_config.Overlay);
         _overlay.HotkeyError += msg => _tray?.ShowBalloon("Hotkey", msg, System.Windows.Forms.ToolTipIcon.Warning);
+        _overlay.MeetingTypeChosen += SetMeetingType;
+        _overlayVm.MeetingTypes = _config.Transcript.MeetingTypes;
+        _overlayVm.MeetingType = _config.Transcript.MeetingType;
+        _askTimer = new DispatcherTimer { Interval = AskMeetingTypeFor };
+        _askTimer.Tick += (_, _) => { _askTimer.Stop(); _overlayVm.AskMeetingType = false; };
         _overlay.Show();
         _overlay.ClickThrough = _config.Overlay.ClickThrough;
 
@@ -98,10 +107,22 @@ public partial class App : System.Windows.Application
         _tray.OpenConfigClicked += () => { _store.EnsureUserCopy(ConfigStore.SelectorsFile); _store.EnsureUserCopy(ConfigStore.GlossaryFile); OpenFolder(_store.UserDir); };
         _tray.OpenLogsClicked += () => OpenFolder(LogFolder);
         _tray.ExitClicked += () => _ = ExitAsync();
+        _tray.SimulatorClicked += ToggleSimulator;
+        _tray.MeetingTypeClicked += SetMeetingType;
+        _tray.NewTranscriptClicked += StartNewTranscript;
+        _tray.MeetingsClicked += ShowMeetings;
+        _tray.AssistantClicked += ToggleAssistant;
+        _tray.Trace = m => _log.LogInformation("{TrayEvent}", m);
+        _overlay.MeetingsClicked += ShowMeetings;
+        _overlay.AssistantClicked += ToggleAssistant;
 
+        InitAssistant();
         RegisterHotkeys();
         StartReader();
         UpdateTray();
+
+        if (Array.Exists(e.Args, a => a.Equals("--simulate", StringComparison.OrdinalIgnoreCase)))
+            ToggleSimulator();
 
         if (_translator == null && _config.Translator.Enabled)
             _tray.ShowBalloon("Caption Bridge", "No Anthropic API key yet: right-click the tray icon → Settings. Captions are shown in English until then.");
@@ -133,9 +154,7 @@ public partial class App : System.Windows.Application
     private ITranslator? CreateTranslator()
     {
         if (!_config.Translator.Enabled) return null;
-        string? key = null;
-        try { key = CredentialStore.Read(CredentialStore.ApiKeyTarget); }
-        catch (Exception ex) { _log.LogWarning("Could not read the API key from Credential Manager: {Message}", ex.Message); }
+        var key = ReadApiKey();
 
         if (key == null && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")))
         {
@@ -145,6 +164,20 @@ public partial class App : System.Windows.Application
         _log.LogInformation("Translator: {Model} (key from {Source})", _config.Translator.Model,
             key != null ? "Credential Manager" : "ANTHROPIC_API_KEY");
         return new ClaudeTranslator(_config.Translator, _glossary, key, _loggerFactory.CreateLogger<ClaudeTranslator>());
+    }
+
+    /// <summary>The key from Windows Credential Manager, or null (then the SDK falls back to ANTHROPIC_API_KEY).</summary>
+    private string? ReadApiKey()
+    {
+        try
+        {
+            return CredentialStore.Read(CredentialStore.ApiKeyTarget);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning("Could not read the API key from Credential Manager: {Message}", ex.Message);
+            return null;
+        }
     }
 
     private void StartReader()
@@ -172,6 +205,7 @@ public partial class App : System.Windows.Application
     private void OnTranslated(CaptionTranslation t)
     {
         _overlayVm.OnTranslated(t);
+        TrackMeetingLine(t);
         if (!t.IsFallback && t.Latency > TimeSpan.FromSeconds(1.5))
             _log.LogInformation("Slow translation: {Ms} ms after finalize", (int)t.Latency.TotalMilliseconds);
         WriteTranscript(t);
@@ -187,9 +221,14 @@ public partial class App : System.Windows.Application
             {
                 try
                 {
-                    _transcript = new TranscriptWriter(_config.Transcript.ResolveFolder(), t.StartedAt,
-                        _loggerFactory.CreateLogger<TranscriptWriter>());
-                    _log.LogInformation("Transcript: {Path}", _transcript.TxtPath);
+                    _transcript = new TranscriptWriter(_config.Transcript.ResolveFolder(), _config.Transcript.MeetingType,
+                        t.StartedAt, _loggerFactory.CreateLogger<TranscriptWriter>(), _config.Transcript.Srt);
+                    _log.LogInformation("Transcript: {Path}", _transcript.Folder);
+                    // New meeting: ask which one it is (the last type is used until the user picks).
+                    _overlayVm.AskMeetingType = true;
+                    _askTimer.Stop();
+                    _askTimer.Interval = AskMeetingTypeFor;
+                    _askTimer.Start();
                 }
                 catch (Exception ex)
                 {
@@ -200,6 +239,113 @@ public partial class App : System.Windows.Application
             _lastTranscriptLine = t.FinalizedAt;
             _transcript.Add(t);
         }
+    }
+
+    /// <summary>Picks the meeting type; a meeting already being written moves to the new type's folder.</summary>
+    private void SetMeetingType(string type)
+    {
+        _config.Transcript.MeetingType = type;
+        SaveConfigQuietly();
+        _overlayVm.MeetingType = type;
+        // Keep the bar a moment so the ✓ is seen; the footer "📁 type ▾" button reopens it to pick again.
+        _askTimer.Stop();
+        if (_overlayVm.AskMeetingType)
+        {
+            _askTimer.Interval = TimeSpan.FromSeconds(2.5);
+            _askTimer.Start();
+        }
+        lock (_transcriptGate)
+        {
+            if (_transcript != null)
+            {
+                _transcript.ChangeMeetingType(type);
+                _log.LogInformation("Transcript moved to {Path}", _transcript.Folder);
+            }
+        }
+        UpdateTray();
+    }
+
+    /// <summary>The next caption line starts a new meeting folder (for back-to-back meetings).</summary>
+    private void StartNewTranscript()
+    {
+        lock (_transcriptGate) _transcript = null;
+        _overlayVm.Clear();
+        ResetAssistant();
+        _log.LogInformation("New transcript requested");
+        _tray.ShowBalloon("Caption Bridge", $"New meeting: {_config.Transcript.MeetingType}. The next caption starts a new transcript.");
+    }
+
+    // ---------- caption simulator ----------
+
+    private const string SimulatorProcess = "powershell";
+    private Process? _simulator;
+    private bool IsSimulating => _simulator is { HasExited: false };
+
+    /// <summary>
+    /// Opens tools\FakeCaptions.ps1, a window that behaves like the Teams caption pane, and lets the
+    /// reader search powershell.exe windows too, so the whole pipeline (overlay, Claude, transcript)
+    /// can be tested without a meeting.
+    /// </summary>
+    private void ToggleSimulator()
+    {
+        if (IsSimulating)
+        {
+            StopSimulator();
+            UpdateTray();
+            return;
+        }
+
+        var script = Path.Combine(AppContext.BaseDirectory, "tools", "FakeCaptions.ps1");
+        if (!File.Exists(script))
+        {
+            _tray.ShowBalloon("Simulator", $"Not found: {script}", System.Windows.Forms.ToolTipIcon.Warning);
+            return;
+        }
+
+        // Edit the list only while the reader thread is stopped; it is restarted below.
+        StopReader();
+        if (!_selectors.ProcessNames.Contains(SimulatorProcess, StringComparer.OrdinalIgnoreCase))
+            _selectors.ProcessNames.Add(SimulatorProcess);
+
+        _simulator = Process.Start(new ProcessStartInfo("powershell.exe",
+            $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true, // no console; the WinForms caption window still shows
+        });
+        if (_simulator != null)
+        {
+            _simulator.EnableRaisingEvents = true;
+            var started = _simulator;
+            started.Exited += (_, _) => Ui(() =>
+            {
+                if (_simulator != started) return; // already handled by StopSimulator
+                StopSimulator(); // user closed the simulator window
+                UpdateTray();
+            });
+        }
+        _log.LogInformation("Caption simulator started");
+        StartReader();
+        UpdateTray();
+    }
+
+    private void StopSimulator()
+    {
+        try
+        {
+            if (IsSimulating) _simulator!.Kill();
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("Stopping simulator: {Message}", ex.Message);
+        }
+        _simulator = null;
+
+        // Edit the list only while the reader thread is stopped.
+        var wasRunning = _reader?.IsRunning == true;
+        if (wasRunning) _reader!.Stop();
+        _selectors.ProcessNames.RemoveAll(p => p.Equals(SimulatorProcess, StringComparison.OrdinalIgnoreCase));
+        if (wasRunning && !Dispatcher.HasShutdownStarted) StartReader();
     }
 
     // ---------- UI actions ----------
@@ -240,12 +386,15 @@ public partial class App : System.Windows.Application
         var old = _config;
         _config = dlg.Result;
         _config.Overlay.ClickThrough = _overlay.ClickThrough;
+        _config.Analysis.PanelVisible = _assistant.IsVisible;
         SaveConfigQuietly();
 
         // Reload editable files: the user may have changed them from the dialog.
         _selectors = LoadOrDefault<CaptionSelectors>(ConfigStore.SelectorsFile);
+        if (IsSimulating) _selectors.ProcessNames.Add(SimulatorProcess);
         _glossary = LoadOrDefault<Glossary>(ConfigStore.GlossaryFile);
         _translator = CreateTranslator();
+        _analyzer = CreateAnalyzer();
 
         _overlayVm.ApplyOptions(_config.Overlay);
         RegisterHotkeys();
@@ -260,6 +409,8 @@ public partial class App : System.Windows.Application
             _log.LogInformation("Model changed to {Model}", _config.Translator.Model);
 
         if (!_config.Transcript.Enabled) lock (_transcriptGate) _transcript = null;
+        _overlayVm.MeetingTypes = _config.Transcript.MeetingTypes;
+        _overlayVm.MeetingType = _config.Transcript.MeetingType;
         UpdateTray();
         _log.LogInformation("Settings saved");
     }
@@ -280,7 +431,11 @@ public partial class App : System.Windows.Application
         reading: _reader?.IsRunning == true,
         overlayVisible: _overlay.IsVisible,
         clickThrough: _overlay.ClickThrough,
-        status: _overlayVm.Status);
+        status: _overlayVm.Status,
+        simulating: IsSimulating,
+        meetingTypes: _config.Transcript.MeetingTypes,
+        meetingType: _config.Transcript.MeetingType,
+        assistant: _assistant?.IsVisible == true);
 
     private static void OpenFolder(string path)
     {
@@ -307,7 +462,10 @@ public partial class App : System.Windows.Application
         try
         {
             _overlay.SavePlacement(_config.Overlay);
+            if (_assistant.IsVisible) _assistant.SavePlacement(_config.Analysis);
+            _analysisCts?.Cancel();
             SaveConfigQuietly();
+            StopSimulator();
             _reader?.Stop();
             await _queue.CompleteAsync(TimeSpan.FromSeconds(3)); // finish in-flight translations for the transcript
         }
@@ -318,7 +476,7 @@ public partial class App : System.Windows.Application
         finally
         {
             _tray.Dispose();
-            _overlay.Close();
+            foreach (Window w in Windows.OfType<Window>().ToList()) w.Close();
             Log.CloseAndFlush();
             _singleInstance?.ReleaseMutex();
             Shutdown();

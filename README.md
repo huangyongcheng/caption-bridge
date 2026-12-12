@@ -5,7 +5,7 @@ Reads Microsoft Teams live captions (English) through UI Automation, translates 
 ```
 Teams caption pane ──UIA──▶ CaptionReader ──CaptionFinal──▶ TranslationQueue ──▶ ClaudeTranslator
                               │ (finalize/de-dup)               │ (1–3 lines + context)
-                              └─CaptionPartial──▶ Overlay ◀─────┴─Translated──▶ Transcript (.txt/.srt)
+                              └─CaptionPartial──▶ Overlay ◀─────┴─Translated──▶ Transcript (.txt)
 ```
 
 > **Status:** everything is built and tested, but against a simulated caption window. The selectors that locate the
@@ -23,6 +23,19 @@ Teams caption pane ──UIA──▶ CaptionReader ──CaptionFinal──▶ 
 3. Right-click the tray icon → **Settings…** → paste your Anthropic API key → **Save**. The key is stored in Windows Credential Manager (`CaptionBridge/AnthropicApiKey`), never in a file. If no key is saved, the `ANTHROPIC_API_KEY` environment variable is used instead. With neither, captions are shown in English only.
 4. Join a Teams meeting and turn on **Live captions** (More … → Language and speech → Show live captions). The overlay status changes to "Reading captions".
 
+## Testing without a meeting (caption simulator)
+
+Tray → **Test with simulated captions** (or start `CaptionBridge.exe --simulate`) opens a "Fake Teams meeting" window that behaves like the Teams caption pane:
+- words appear one at a time, lowercase;
+- a misheard word is corrected while the person is still speaking;
+- punctuation and capitals are added when the sentence ends;
+- consecutive lines from the same person show the name only once;
+- old lines scroll out.
+
+It loops over two short meetings. Caption Bridge reads it with the normal pipeline: overlay, Claude translation (if a key is set) and transcript. Click the menu item again, or close the window, to stop it.
+
+You can also run it on its own: `powershell -ExecutionPolicy Bypass -File tools\FakeCaptions.ps1 [-WordMs 220] [-PauseMs 1500] [-Once]`. It is matched by the default container selector (an element named "Live Captions"). While the simulator is on, `powershell` is added to the process names that are searched.
+
 ## Using the overlay
 
 | | |
@@ -32,9 +45,9 @@ Teams caption pane ──UIA──▶ CaptionReader ──CaptionFinal──▶ 
 | Show / hide | **Ctrl+Alt+H**, or double-click the tray icon |
 | Lines | Speaker + Vietnamese (large), original English (small, muted). A line still being spoken is shown in *italics* in English, then replaced when its translation arrives. A line that couldn't be translated stays in English, marked "(not translated)". |
 
-Tray menu: Start/Stop reading, Show/Hide overlay, Click-through, Settings, Open transcripts / config / logs folder, Exit.
+Tray menu: Start/Stop reading, Show/Hide overlay, Click-through, Meeting type, Start new transcript, AI assistant, Meetings…, Settings, Open transcripts / config / logs folder, Exit.
 
-**Settings** (saved to `%APPDATA%\CaptionBridge\appsettings.json`): API key, model, translation on/off, font size, background opacity, number of lines, show original, hotkeys, finalize delay, transcript on/off and folder. There are also buttons to edit `selectors.json` and `glossary.json`.
+**Settings** (saved to `%APPDATA%\CaptionBridge\appsettings.json`): API key, model, translation on/off, font size, background opacity, show original, hotkeys, finalize delay, transcript on/off and folder (with Browse…). There are also buttons to edit `selectors.json` and `glossary.json`.
 
 ## Files and folders
 
@@ -42,10 +55,42 @@ Tray menu: Start/Stop reading, Show/Hide overlay, Click-through, Settings, Open 
 |---|---|
 | Shipped defaults | `appsettings.json`, `selectors.json`, `glossary.json` next to the exe |
 | Your settings and edited copies (take precedence) | `%APPDATA%\CaptionBridge\` |
-| Transcripts (`meeting-YYYY-MM-DD_HHmmss.txt` + `.srt`) | `%USERPROFILE%\Documents\TeamsCaptions` |
+| Transcripts (one folder per meeting, see below) | `%USERPROFILE%\Documents\TeamsCaptions` (Settings → Folder) |
 | Logs (rolling daily, 14 days) | `%LOCALAPPDATA%\CaptionBridge\logs` |
 
-A new transcript starts with the first line after the app starts, or after 15 minutes without captions. A line that Teams later corrects replaces its earlier version in both files.
+Transcripts are sorted by meeting type. Pick it from the tray (**Meeting type**: AI-Factory, AI-Daily, Meeting-Up, Chapterlead; the list is `Transcript.MeetingTypes` in appsettings.json). Each meeting gets a folder named by its start date and time, with two files:
+
+```
+TeamsCaptions\
+  AI-Daily\
+    2026-12-12 08-34\
+      AI-Daily 2026-12-12 08-34 - full.txt   Vietnamese with the English under each line
+      AI-Daily 2026-12-12 08-34 - en.txt     English only: give this one to Claude for meeting analysis
+```
+
+When a new meeting starts, the overlay shows a bar: "New meeting — save transcript to: [AI-Factory] [AI-Daily] [Meeting-Up] [Chapterlead]". Click one; if you don't, the last type is kept and the bar hides after 5 minutes. The overlay's bottom-left "Meeting: … ▾" button (and the tray) change the type at any time. If you pick the type after the meeting has started, its folder is moved to the new type. A new transcript starts with the first line after the app starts, after 15 minutes without captions, or after tray → **Start new transcript** (for back-to-back meetings). A line that Teams later corrects replaces its earlier version in both files. Set `Transcript.Srt` to `true` to also write a bilingual `.srt`.
+
+## AI assistant (live summary + suggested questions)
+
+Tray → **AI assistant**, or the **✨ AI** button at the bottom of the overlay, opens an always-on-top panel. While it is open, the meeting so far is sent to Claude and the panel shows, in Vietnamese:
+
+- **Tóm tắt**: what the meeting is about and where it stands.
+- **Câu hỏi gợi ý**: 3–5 questions that would help you understand the meeting better. Each has the English sentence (ready to ask), its Vietnamese meaning and why it helps. Click a question to copy the English.
+- **Ý chính / Quyết định / Việc cần làm**: key points, decisions and action items.
+
+The first analysis comes after about 3 lines; after that it refreshes when at least `Analysis.MinNewLines` (4) new lines have arrived and `Analysis.IntervalSeconds` (45) have passed. **↻ Refresh** analyses now. Nothing is sent while the panel is hidden. Only the last ~40,000 characters of the transcript are sent each time. Each result is also saved in the meeting's folder as `… - analysis.md`.
+
+Settings are in the `Analysis` section of appsettings.json. `Analysis.Model` is `claude-haiku-5-5` by default; a larger model gives deeper analysis but each refresh costs more and takes longer. The assistant uses the same API key as the translation.
+
+## Meetings window (saved transcripts)
+
+Tray → **Meetings…**, or the **🗂 Meetings** button on the overlay.
+
+- Left: every saved meeting, newest first, with its type, length, line count and speakers. Filter by type with the chips; the search box looks in dates, speakers and the transcript text. The meeting being recorded is marked **LIVE**; ✨ marks meetings that have an AI analysis.
+- Right: the selected meeting, with three tabs: **AI analysis**, **Vietnamese + English**, **English only**.
+- **Analyze with AI** sends the English transcript to Claude and saves the result as `… - analysis.md` (summary, key points, decisions, action items, follow-up questions).
+- **Copy** copies the tab you are looking at. **Open folder** shows the files in Explorer.
+- **Move to** re-files a finished meeting under another type (folder and file names change). **Delete** sends the meeting's folder to the Recycle Bin. Both are disabled for the meeting being recorded: use the overlay's meeting-type picker for that one.
 
 ## Glossary (`glossary.json`)
 

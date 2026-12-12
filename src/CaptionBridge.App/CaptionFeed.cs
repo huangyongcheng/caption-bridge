@@ -26,6 +26,9 @@ public abstract class Observable : INotifyPropertyChanged
     protected void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
+/// <summary>One button of the meeting-type picker.</summary>
+public sealed record MeetingChoice(string Name, bool IsSelected);
+
 /// <summary>One line in the overlay.</summary>
 public sealed class CaptionLineViewModel(string lineId) : Observable
 {
@@ -64,6 +67,7 @@ public sealed class OverlayViewModel : Observable
 
     public OverlayViewModel(OverlayOptions options) => _options = options;
 
+    public const int HistoryLines = 100;
     public ObservableCollection<CaptionLineViewModel> Lines { get; } = new();
 
     public double FontSize => _options.FontSize;
@@ -86,6 +90,29 @@ public sealed class OverlayViewModel : Observable
     /// <summary>Big centred status while there is nothing else to show.</summary>
     public bool ShowHint => Lines.Count == 0;
     public bool ClickThrough { get => _clickThrough; set => Set(ref _clickThrough, value); }
+
+    private IReadOnlyList<string> _meetingTypes = Array.Empty<string>();
+    private string _meetingType = "";
+    private bool _askMeetingType;
+
+    /// <summary>Meeting types (transcript sub-folders) offered in the overlay.</summary>
+    public IReadOnlyList<string> MeetingTypes
+    {
+        get => _meetingTypes;
+        set { if (Set(ref _meetingTypes, value)) Raise(nameof(MeetingChoices)); }
+    }
+    /// <summary>Type of the current meeting: where its transcript is saved.</summary>
+    public string MeetingType
+    {
+        get => _meetingType;
+        set { if (Set(ref _meetingType, value)) { Raise(nameof(MeetingLabel)); Raise(nameof(MeetingChoices)); } }
+    }
+    public string MeetingLabel => $"📁 {MeetingType}  ▾";
+    /// <summary>Buttons of the picker bar, with the current type marked.</summary>
+    public IReadOnlyList<MeetingChoice> MeetingChoices =>
+        MeetingTypes.Select(t => new MeetingChoice(t, string.Equals(t, MeetingType, StringComparison.OrdinalIgnoreCase))).ToList();
+    /// <summary>Show the meeting-type picker bar (a new meeting started, or the user wants to change it).</summary>
+    public bool AskMeetingType { get => _askMeetingType; set => Set(ref _askMeetingType, value); }
 
     public void ApplyOptions(OverlayOptions options)
     {
@@ -171,8 +198,8 @@ public sealed class OverlayViewModel : Observable
 
     private void Trim()
     {
-        var max = Math.Max(1, _options.Lines);
-        while (Lines.Count > max)
+        // The overlay shows as many of these as fit its height; older ones are reachable with the mouse wheel.
+        while (Lines.Count > HistoryLines)
         {
             _byId.Remove(Lines[0].LineId);
             Lines.RemoveAt(0);

@@ -50,7 +50,7 @@
                     <ColumnDefinition Width="60" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                 </Grid.RowDefinitions>
 
                 <TextBlock Style="{StaticResource Label}" Text="Font size" />
@@ -65,20 +65,14 @@
                 <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource Label}" Margin="8,0,0,0"
                            Text="{Binding Value, ElementName=OpacitySlider, StringFormat={}{0:P0}}" />
 
-                <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Lines shown" />
-                <Slider x:Name="LinesSlider" Grid.Row="2" Grid.Column="1" Minimum="1" Maximum="12" TickFrequency="1"
-                        IsSnapToTickEnabled="True" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Label}" Margin="8,0,0,0"
-                           Text="{Binding Value, ElementName=LinesSlider, StringFormat={}{0:0}}" />
-
-                <CheckBox x:Name="ShowOriginal" Grid.Row="3" Grid.Column="1" Content="Show original English under the translation"
+                <CheckBox x:Name="ShowOriginal" Grid.Row="2" Grid.Column="1" Content="Show original English under the translation"
                           Margin="0,6" />
 
-                <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Click-through hotkey" />
-                <TextBox x:Name="ClickThroughHotkey" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
+                <TextBlock Grid.Row="3" Style="{StaticResource Label}" Text="Click-through hotkey" />
+                <TextBox x:Name="ClickThroughHotkey" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
 
-                <TextBlock Grid.Row="5" Style="{StaticResource Label}" Text="Show/hide hotkey" />
-                <TextBox x:Name="OverlayHotkey" Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
+                <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Show/hide hotkey" />
+                <TextBox x:Name="OverlayHotkey" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
             </Grid>
         </GroupBox>
 
@@ -112,12 +106,17 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition />
+                    <RowDefinition /><RowDefinition /><RowDefinition />
                 </Grid.RowDefinitions>
-                <CheckBox x:Name="SaveTranscript" Grid.Column="1" Content="Save a bilingual transcript (.txt + .srt) per meeting"
-                          Margin="0,6" />
+                <CheckBox x:Name="SaveTranscript" Grid.Column="1" Margin="0,6"
+                          Content="Save transcripts: one folder per meeting, full (VI + EN) and English-only .txt" />
                 <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Folder" />
-                <TextBox x:Name="TranscriptFolder" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
+                <DockPanel Grid.Row="1" Grid.Column="1">
+                    <Button DockPanel.Dock="Right" Content="Browse…" Padding="10,3" Margin="6,0,0,0" Click="OnBrowseTranscriptFolder" />
+                    <TextBox x:Name="TranscriptFolder" VerticalAlignment="Center" Padding="3" />
+                </DockPanel>
+                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="Gray" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Sub-folders: AI-Factory, AI-Daily, Meeting-Up, Chapterlead (tray → Meeting type). Each meeting: a folder named by date and time." />
             </Grid>
         </GroupBox>
 

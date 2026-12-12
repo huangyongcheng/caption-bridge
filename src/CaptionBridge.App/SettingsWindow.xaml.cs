@@ -43,7 +43,6 @@ public partial class SettingsWindow : Window
 
         FontSizeSlider.Value = c.Overlay.FontSize;
         OpacitySlider.Value = c.Overlay.Opacity;
-        LinesSlider.Value = c.Overlay.Lines;
         ShowOriginal.IsChecked = c.Overlay.ShowOriginal;
         ClickThroughHotkey.Text = c.Overlay.ClickThroughHotkey;
         OverlayHotkey.Text = c.Overlay.ToggleOverlayHotkey;
@@ -66,6 +65,17 @@ public partial class SettingsWindow : Window
         ApiKey.Clear();
         ClearKey.IsEnabled = false;
         KeyStatus.Text = "The saved key will be removed when you click Save.";
+    }
+
+    private void OnBrowseTranscriptFolder(object sender, RoutedEventArgs e)
+    {
+        using var dlg = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Folder for meeting transcripts",
+            UseDescriptionForTitle = true,
+            InitialDirectory = TranscriptFolder.Text,
+        };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) TranscriptFolder.Text = dlg.SelectedPath;
     }
 
     private void OnEditSelectors(object sender, RoutedEventArgs e) => OpenForEdit(ConfigStore.SelectorsFile);
@@ -112,7 +122,6 @@ public partial class SettingsWindow : Window
         c.Translator.Enabled = TranslateEnabled.IsChecked == true;
         c.Overlay.FontSize = Math.Round(FontSizeSlider.Value);
         c.Overlay.Opacity = Math.Round(OpacitySlider.Value, 2);
-        c.Overlay.Lines = (int)LinesSlider.Value;
         c.Overlay.ShowOriginal = ShowOriginal.IsChecked == true;
         c.Overlay.ClickThroughHotkey = ClickThroughHotkey.Text.Trim();
         c.Overlay.ToggleOverlayHotkey = OverlayHotkey.Text.Trim();

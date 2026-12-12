@@ -9,6 +9,29 @@
         FontFamily="Segoe UI" UseLayoutRounding="True"
         MouseLeftButtonDown="OnMouseLeftButtonDown">
     <Window.Resources>
+        <!-- Small flat button for the meeting-type picker. -->
+        <Style x:Key="ChipButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#E6FFFFFF" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#332F80D0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#882F80D0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="PrimaryText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -34,6 +57,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- Fills the whole height, newest line at the bottom. Scrollbar hidden; mouse wheel scrolls back. -->
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" ScrollChanged="OnScrollChanged">
             <ItemsControl ItemsSource="{Binding Lines}" VerticalAlignment="Bottom" Focusable="False">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:CaptionLineViewModel}">
@@ -51,15 +77,73 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </ScrollViewer>
+
+            <!-- "Which meeting is this?" bar, shown when a new meeting (transcript) starts. -->
+            <Border Grid.Row="0" VerticalAlignment="Top" Background="#F21E2A38" CornerRadius="6" Padding="10,6"
+                    BorderBrush="#FF3A6EA5" BorderThickness="1"
+                    Visibility="{Binding AskMeetingType, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="✕" ToolTip="Keep the current type" Click="OnDismissMeetingAsk"
+                            Style="{StaticResource ChipButton}" Margin="6,0,0,0" />
+                    <TextBlock DockPanel.Dock="Left" Text="Meeting type — save transcript to:" Foreground="White" FontSize="13"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ItemsControl ItemsSource="{Binding MeetingChoices}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Tag="{Binding Name}" Click="OnMeetingTypeButton" Margin="0,2,6,2">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource ChipButton}">
+                                            <Setter Property="Content" Value="{Binding Name}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Content" Value="{Binding Name, StringFormat='✓ {0}'}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                    <Setter Property="Background" Value="#FF2F80D0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+            </Border>
 
             <TextBlock Grid.Row="0" Text="{Binding Status}" Foreground="#CCFFFFFF" FontSize="16"
                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Visibility="{Binding ShowHint, Converter={StaticResource BoolToVisibility}}" />
 
             <DockPanel Grid.Row="1" Margin="0,2,10,0" LastChildFill="False">
+                <!-- Small status in the corner, only when lines are shown (otherwise it is the big centred hint). -->
                 <TextBlock DockPanel.Dock="Right" Foreground="#80FFFFFF" FontSize="11" Text="{Binding Status}"
-                           TextTrimming="CharacterEllipsis" />
+                           TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowHint}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <!-- Current meeting type; click to change (the transcript folder moves with it). -->
+                <Button DockPanel.Dock="Left" Content="{Binding MeetingLabel}" Click="OnMeetingTypeMenu"
+                        ToolTip="Change the meeting type: the transcript folder moves with it"
+                        Style="{StaticResource ChipButton}" FontSize="12" Padding="8,1" Margin="0,0,6,0" />
+                <Button DockPanel.Dock="Left" Content="✨ AI" Click="OnAssistantButton"
+                        ToolTip="AI assistant: live summary and suggested questions"
+                        Style="{StaticResource ChipButton}" FontSize="12" Padding="8,1" Margin="0,0,6,0" />
+                <Button DockPanel.Dock="Left" Content="🗂 Meetings" Click="OnMeetingsButton"
+                        ToolTip="Browse saved meeting transcripts"
+                        Style="{StaticResource ChipButton}" FontSize="12" Padding="8,1" Margin="0,0,10,0" />
                 <TextBlock DockPanel.Dock="Left" Foreground="#80FFFFFF" FontSize="11" Text="click-through ●"
+                           VerticalAlignment="Center"
                            Visibility="{Binding ClickThrough, Converter={StaticResource BoolToVisibility}}" />
             </DockPanel>
         </Grid>
