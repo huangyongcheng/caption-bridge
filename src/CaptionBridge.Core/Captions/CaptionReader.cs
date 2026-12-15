@@ -44,27 +44,41 @@ public sealed class CaptionReader : IDisposable
         lock (_gate)
         {
             if (_thread != null) return;
-            _cts = new CancellationTokenSource();
-            var token = _cts.Token;
-            _thread = new Thread(() => Run(token)) { IsBackground = true, Name = "CaptionReader" };
+            // The thread owns its CancellationTokenSource and disposes it when it exits. Stop() only cancels:
+            // if the thread outlives Stop()'s Join timeout (a slow UIA call), its token must stay usable.
+            var cts = new CancellationTokenSource();
+            _cts = cts;
+            _thread = new Thread(() =>
+            {
+                try { Run(cts.Token); }
+                finally { cts.Dispose(); }
+            }) { IsBackground = true, Name = "CaptionReader" };
             _thread.SetApartmentState(ApartmentState.MTA);
             _thread.Start();
         }
     }
 
-    public void Stop()
+    /// <summary>
+    /// Stops reading. With <paramref name="wait"/> the caller blocks (up to 5 s) until the reader thread has
+    /// flushed its open lines and exited: use that only at shutdown. From the UI thread pass false: the
+    /// thread's UI Automation calls can need the UI thread (the desktop's children include this app's own
+    /// windows), so blocking it there stalls both until the UIA timeout. The thread then finishes its
+    /// current call, flushes and exits on its own; it raises no more status changes.
+    /// </summary>
+    public void Stop(bool wait = true)
     {
         Thread? thread;
         lock (_gate)
         {
             thread = _thread;
             if (thread == null) return;
-            _cts!.Cancel();
+            try { _cts?.Cancel(); }
+            catch (ObjectDisposedException) { /* the thread already exited and disposed it */ }
+            _cts = null;
             _thread = null;
         }
-        thread.Join(TimeSpan.FromSeconds(5));
-        _cts?.Dispose();
-        _cts = null;
+        if (wait && !thread.Join(TimeSpan.FromSeconds(5)))
+            _log.LogWarning("Caption reader thread did not stop within 5 s; it will exit on its own");
         SetStatus(ReaderState.Stopped, "Stopped");
     }
 
@@ -86,7 +100,7 @@ public sealed class CaptionReader : IDisposable
             var nextSearch = DateTime.MinValue;
             var emptyPolls = 0;
 
-            SetStatus(ReaderState.WaitingForTeams, "Looking for Teams…");
+            SetStatus(ReaderState.WaitingForTeams, "Looking for Teams…", ct);
 
             while (!ct.IsCancellationRequested)
             {
@@ -97,11 +111,11 @@ public sealed class CaptionReader : IDisposable
                     if (DateTime.UtcNow >= nextSearch)
                     {
                         nextSearch = DateTime.UtcNow.AddMilliseconds(_options.ReconnectIntervalMs);
-                        (container, containerWhere) = FindContainer(automation, snapper, searchLimits);
+                        (container, containerWhere) = FindContainer(automation, snapper, searchLimits, ct);
                         if (container != null)
                         {
                             _log.LogInformation("Caption pane found in {Window}", containerWhere);
-                            SetStatus(ReaderState.Reading, $"Reading captions ({containerWhere})");
+                            SetStatus(ReaderState.Reading, $"Reading captions ({containerWhere})", ct);
                             emptyPolls = 0;
                         }
                     }
@@ -150,12 +164,12 @@ public sealed class CaptionReader : IDisposable
         catch (Exception ex)
         {
             _log.LogError(ex, "Caption reader crashed");
-            SetStatus(ReaderState.Stopped, $"Error: {ex.Message}");
+            SetStatus(ReaderState.Stopped, $"Error: {ex.Message}", ct);
         }
     }
 
     private (AutomationElement? Element, string Where) FindContainer(
-        UIA3Automation automation, UiaSnapshotter snapper, SnapshotLimits limits)
+        UIA3Automation automation, UiaSnapshotter snapper, SnapshotLimits limits, CancellationToken ct)
     {
         List<TeamsWindow> windows;
         try
@@ -170,7 +184,7 @@ public sealed class CaptionReader : IDisposable
 
         if (windows.Count == 0)
         {
-            SetStatus(ReaderState.WaitingForTeams, "Waiting for Teams…");
+            SetStatus(ReaderState.WaitingForTeams, "Waiting for Teams…", ct);
             return (null, "");
         }
 
@@ -191,7 +205,7 @@ public sealed class CaptionReader : IDisposable
             }
         }
 
-        SetStatus(ReaderState.WaitingForCaptions, "Teams found. Turn on Live captions in the meeting.");
+        SetStatus(ReaderState.WaitingForCaptions, "Teams found. Turn on Live captions in the meeting.", ct);
         return (null, "");
     }
 
@@ -218,8 +232,10 @@ public sealed class CaptionReader : IDisposable
         }
     }
 
-    private void SetStatus(ReaderState state, string message)
+    /// <param name="ct">The reader thread passes its token: once stopped, its status is stale and is dropped.</param>
+    private void SetStatus(ReaderState state, string message, CancellationToken ct = default)
     {
+        if (ct.IsCancellationRequested) return;
         if (_status.State == state && _status.Message == message) return;
         _status = new ReaderStatus(state, message);
         try { StatusChanged?.Invoke(_status); }

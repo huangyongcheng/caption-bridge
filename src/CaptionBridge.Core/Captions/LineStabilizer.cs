@@ -28,7 +28,7 @@ public sealed class StabilizerOptions
 /// </summary>
 public sealed class LineStabilizer(StabilizerOptions options)
 {
-    private sealed class Tracked
+    internal sealed class Tracked
     {
         public required string LineId;
         public required string Speaker;
@@ -94,6 +94,24 @@ public sealed class LineStabilizer(StabilizerOptions options)
             // the next one has no name any more. A known speaker is never replaced by an empty one.
             var speaker = item.Speaker.Length == 0 ? t.Speaker : item.Speaker;
             if (t.Speaker == speaker && t.Text == item.Text) continue;
+
+            // Teams also reuses a line's element for the next thing said: that is a new line, not a revision.
+            if (IsNewUtterance(t, speaker, item.Text))
+            {
+                if (!t.Finalized) Finalize(t, now, events);
+                var next = new Tracked
+                {
+                    LineId = $"L{Interlocked.Increment(ref _nextId)}",
+                    Speaker = speaker,
+                    Text = item.Text,
+                    StartedAt = now,
+                    LastChanged = now,
+                    PartialShown = true,
+                };
+                _byKey[item.Key] = next;
+                events.Add(Event(CaptionEventKind.Partial, next, now));
+                continue;
+            }
 
             t.Speaker = speaker;
             t.Text = item.Text;
@@ -176,6 +194,21 @@ public sealed class LineStabilizer(StabilizerOptions options)
         t.FinalNorm = norm;
         t.HadFinal = true;
         events.Add(Event(CaptionEventKind.Final, t, now));
+    }
+
+    /// <summary>
+    /// True when the element of <paramref name="t"/> now shows something else entirely: another speaker, or text
+    /// that neither starts like the old text nor keeps most of its words (Teams' rewrites keep both).
+    /// </summary>
+    internal static bool IsNewUtterance(Tracked t, string speaker, string text)
+    {
+        if (t.Speaker.Length > 0 && speaker.Length > 0 && t.Speaker != speaker) return true;
+        var before = Normalize(t.Text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var after = Normalize(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (before.Length < 3 || after.Length == 0) return false; // too little to tell
+        if (after.Length >= 2 && before[0] == after[0] && before[1] == after[1]) return false;
+        var words = after.ToHashSet();
+        return before.Count(words.Contains) * 2 < before.Length;
     }
 
     private bool IsRecentFinal(string norm, DateTimeOffset now) =>

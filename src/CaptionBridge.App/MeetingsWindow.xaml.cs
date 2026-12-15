@@ -8,6 +8,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using CaptionBridge.Core.Analysis;
+using CaptionBridge.Core.Learning;
 using CaptionBridge.Core.Transcripts;
 using Microsoft.VisualBasic.FileIO;
 
@@ -36,6 +37,21 @@ public partial class MeetingsWindow : Window
         }
     }
 
+    /// <summary>The "Captions" button: show or hide the live caption overlay.</summary>
+    public event Action? OverlayClicked;
+    private void OnOverlayButton(object sender, RoutedEventArgs e) => OverlayClicked?.Invoke();
+
+    public event Action? SettingsClicked;
+    private void OnSettingsButton(object sender, RoutedEventArgs e) => SettingsClicked?.Invoke();
+
+    /// <summary>The moon/sun button: switch between light and dark mode (the app saves the choice).</summary>
+    public event Action? ThemeToggleClicked;
+    private void OnThemeButton(object sender, RoutedEventArgs e)
+    {
+        ThemeToggleClicked?.Invoke();
+        ThemeButton.Content = Theme.IsDark ? "☀" : "🌙";
+    }
+
     private readonly Func<string> _root;
     private readonly Func<IReadOnlyList<string>> _types;
     private readonly Func<IMeetingAnalyzer?> _analyzer;
@@ -49,18 +65,24 @@ public partial class MeetingsWindow : Window
 
     /// <param name="liveFolder">Folder of the meeting being recorded right now, if any (it can't be moved or deleted here).</param>
     public MeetingsWindow(Func<string> root, Func<IReadOnlyList<string>> types, Func<IMeetingAnalyzer?> analyzer,
-        Func<IMeetingChat?> chat, Func<string?> liveFolder)
+        Func<IMeetingChat?> chat, Func<ISentenceTutor?> tutor, Func<IVocabularyNotebook?> notebook, Func<string?> liveFolder)
     {
         InitializeComponent();
+        Theme.Track(this);
         _chat = chat;
+        _tutor = tutor;
+        _notebook = notebook;
         BuildStarters();
         _root = root;
         _types = types;
         _analyzer = analyzer;
         _liveFolder = liveFolder;
+        ThemeButton.Content = Theme.IsDark ? "☀" : "🌙";
+        Activated += (_, _) => ThemeButton.Content = Theme.IsDark ? "☀" : "🌙"; // may have changed in Settings
         Loaded += (_, _) => Reload(null);
+        StartLearnRefresh();
         Activated += (_, _) => { if (IsLoaded) Reload(_current?.Record.Folder); };
-        Closed += (_, _) => { _analysis?.Cancel(); _ask?.Cancel(); };
+        Closed += (_, _) => { _analysis?.Cancel(); _ask?.Cancel(); _learn?.Cancel(); Pronouncer.Stop(); };
     }
 
     // ---------- list ----------
@@ -168,6 +190,8 @@ public partial class MeetingsWindow : Window
         EnglishText.Text = ReadOrEmpty(m.EnglishPath);
         if (!sameMeeting || _analysis == null) ShowAnalysis(ReadOrEmpty(m.AnalysisPath));
         if (!sameMeeting) LoadChat(m);
+        if (!sameMeeting) LoadLearn(m);
+        else UpdateLearn(EnglishText.Text);
 
         _loading = true;
         MoveBox.ItemsSource = _types().Where(t => !SameType(t, m.Type)).ToList();
@@ -272,7 +296,8 @@ public partial class MeetingsWindow : Window
         {
             0 => (AnalysisText.Text, "analysis"),
             1 => (FullText.Text, "Vietnamese + English transcript"),
-            3 => (_turns.Count == 0 ? "" : MeetingQa.ToMarkdown($"{_current?.Record.Type} {_current?.Record.Name}", _turns), "questions and answers"),
+            3 => (LearnAsText(), "study notes"),
+            4 => (_turns.Count == 0 ? "" : MeetingQa.ToMarkdown($"{_current?.Record.Type} {_current?.Record.Name}", _turns), "questions and answers"),
             _ => (EnglishText.Text, "English transcript"),
         };
         if (text.Length == 0)

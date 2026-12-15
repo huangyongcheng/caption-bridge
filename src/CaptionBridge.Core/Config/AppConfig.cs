@@ -38,6 +38,8 @@ public sealed class TranslatorOptions
     /// <summary>SDK retries (with exponential backoff) on timeouts, 429 and 5xx.</summary>
     public int MaxRetries { get; set; } = 2;
     public int MaxTokens { get; set; } = 1024;
+    /// <summary>Translate the finished sentences of a long caption line while the speaker is still talking.</summary>
+    public bool TranslateWhileSpeaking { get; set; } = true;
 }
 
 public sealed class OverlayOptions
@@ -92,8 +94,20 @@ public sealed class AnalysisOptions
     public double Height { get; set; } = 520;
 }
 
+/// <summary>Where "add to vocabulary notebook" sends words.</summary>
+public sealed class VocabularyOptions
+{
+    /// <summary>Used when a Hanzilingo token is saved in Settings; otherwise words go to a local file.</summary>
+    public string HanzilingoUrl { get; set; } = "https://hanzilingo.com";
+}
+
 public sealed class AppConfig
 {
+    /// <summary>Colours of the Meetings, Add-word and Settings windows: System (follow Windows), Light or Dark.</summary>
+    public string Theme { get; set; } = "System";
+    /// <summary>Learn English: clicking a sentence reads it aloud.</summary>
+    public bool SpeakSentenceOnClick { get; set; }
+    public VocabularyOptions Vocabulary { get; set; } = new();
     public AnalysisOptions Analysis { get; set; } = new();
     public ReaderOptions Reader { get; set; } = new();
     public TranslatorOptions Translator { get; set; } = new();

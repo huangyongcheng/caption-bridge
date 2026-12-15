@@ -29,6 +29,18 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>Dark or light title bar (Windows 10 2004 and later; ignored on older builds).</summary>
+    public static void SetDarkTitleBar(IntPtr hwnd, bool dark)
+    {
+        const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        var value = dark ? 1 : 0;
+        try { _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int)); }
+        catch (Exception) { /* no DWM: the title bar keeps the system colours */ }
+    }
+
     public static void SetExStyle(IntPtr hwnd, int flags, bool on)
     {
         var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();

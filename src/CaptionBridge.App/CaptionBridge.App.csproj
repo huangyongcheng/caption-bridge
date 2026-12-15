@@ -13,7 +13,13 @@
     <Version>1.0.0</Version>
     <Product>Caption Bridge</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Exe, taskbar and window icon; drawn by tools\MakeIcon.ps1. Also a resource, for the tray icon. -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 
   <!-- Single-file, self-contained publish (see publish.ps1). -->
   <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
@@ -29,6 +35,12 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
+    <!-- Piper neural voice for Learn English (tools\GetPiper.ps1); optional, not committed. -->
+    <Content Include="..\..\tools\piper\**\*" Link="tools\piper\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
     <!-- Caption simulator for testing without a meeting (tray > Test with simulated captions). -->
     <Content Include="..\..\tools\FakeCaptions.ps1" Link="tools\FakeCaptions.ps1">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -40,6 +52,7 @@
   <ItemGroup>
     <PackageReference Include="Serilog.Extensions.Logging" Version="8.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
+    <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>

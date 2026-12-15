@@ -26,10 +26,22 @@ public partial class MeetingsWindow
         "Còn điểm nào chưa rõ hoặc chưa chốt?",
     };
 
-    private static readonly Brush UserBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x80, 0xD0));
-    private static readonly Brush LineBrush = new SolidColorBrush(Color.FromRgb(0xDD, 0xE3, 0xEA));
-    private static readonly Brush MutedBrush = new SolidColorBrush(Color.FromRgb(0x6B, 0x77, 0x85));
-    private static readonly Brush ErrorBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0x23, 0x18));
+    // Colours are theme resource keys (see Theme), applied with Paint so they follow light/dark mode.
+    private const string UserBrush = Theme.Accent, LinkBrush = Theme.AccentText, LineBrush = Theme.Line,
+        MutedBrush = Theme.Muted, ErrorBrush = Theme.Danger, InkBrush = Theme.Ink, CardBrush = Theme.Surface;
+
+    /// <summary>Binds a colour property of an element to a theme brush.</summary>
+    private static T Paint<T>(T element, DependencyProperty property, string key) where T : FrameworkElement
+    {
+        element.SetResourceReference(property, key);
+        return element;
+    }
+
+    private static T Paint<T>(T text, string key) where T : TextElement
+    {
+        text.SetResourceReference(TextElement.ForegroundProperty, key);
+        return text;
+    }
 
     private readonly List<QaTurn> _turns = new();
     private CancellationTokenSource? _ask;
@@ -80,30 +92,34 @@ public partial class MeetingsWindow
         AskButton.IsEnabled = m.EnglishPath != null;
     }
 
-    private void ShowChatHint() => ChatPanel.Children.Add(new TextBlock
+    private void ShowChatHint() => ChatPanel.Children.Add(Paint(new TextBlock
     {
         Text = "Hỏi bất cứ điều gì về cuộc họp này. AI trả lời bằng tiếng Việt, chỉ dựa trên transcript, " +
                "và ghi mốc giờ [HH:mm:ss] của đoạn liên quan: bấm vào mốc giờ để xem đúng dòng đó.",
-        Foreground = MutedBrush, FontSize = 14, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+        FontSize = 14, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
         Margin = new Thickness(40, 30, 40, 0),
-    });
+    }, TextBlock.ForegroundProperty, MutedBrush));
 
-    private void AddQuestion(string text) => ChatPanel.Children.Add(new Border
+    private void AddQuestion(string text) => ChatPanel.Children.Add(Paint(new Border
     {
-        Background = UserBrush, CornerRadius = new CornerRadius(10, 10, 2, 10), Padding = new Thickness(12, 8, 12, 8),
+        CornerRadius = new CornerRadius(10, 10, 2, 10), Padding = new Thickness(12, 8, 12, 8),
         Margin = new Thickness(80, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Right,
         Child = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap },
-    });
+    }, Border.BackgroundProperty, UserBrush));
 
     private TextBlock AddAnswer()
     {
-        var text = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, LineHeight = 21, Foreground = Brushes.Black };
-        ChatPanel.Children.Add(new Border
+        var text = Paint(new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, LineHeight = 21 },
+            TextBlock.ForegroundProperty, InkBrush);
+        var card = new Border
         {
-            Background = Brushes.White, BorderBrush = LineBrush, BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10, 10, 10, 2), Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 6, 40, 6), HorizontalAlignment = HorizontalAlignment.Left, Child = text,
-        });
+        };
+        Paint(card, Border.BackgroundProperty, CardBrush);
+        Paint(card, Border.BorderBrushProperty, LineBrush);
+        ChatPanel.Children.Add(card);
         return text;
     }
 
@@ -116,7 +132,7 @@ public partial class MeetingsWindow
         {
             if (m.Index > at) block.Inlines.Add(new Run(answer[at..m.Index]));
             var time = m.Groups[1].Value;
-            var link = new Hyperlink(new Run(m.Value)) { ToolTip = "Show this line in the transcript", Foreground = UserBrush };
+            var link = Paint(new Hyperlink(new Run(m.Value)) { ToolTip = "Show this line in the transcript" }, LinkBrush);
             link.Click += (_, _) => JumpToLine(time);
             block.Inlines.Add(link);
             at = m.Index + m.Length;
@@ -177,14 +193,14 @@ public partial class MeetingsWindow
         }
 
         var cts = _ask = new CancellationTokenSource();
-        Tabs.SelectedIndex = 3;
+        Tabs.SelectedIndex = 4;
         if (_turns.Count == 0) ChatPanel.Children.Clear(); // the hint
         if (AskBox.Text.Trim() == question) AskBox.Clear();
         AskButton.IsEnabled = false;
         AddQuestion(question);
         var block = AddAnswer();
         block.Text = "…";
-        block.Foreground = MutedBrush;
+        Paint(block, TextBlock.ForegroundProperty, MutedBrush);
         ScrollChatToEnd();
         StatusText.Text = $"Asking {chat.Name}…";
 
@@ -197,7 +213,7 @@ public partial class MeetingsWindow
             await foreach (var piece in chat.AskAsync(transcript, m.Type, _turns.ToList(), question, cts.Token))
             {
                 answer.Append(piece);
-                block.Foreground = Brushes.Black;
+                Paint(block, TextBlock.ForegroundProperty, InkBrush);
                 block.Text = answer.ToString();
                 if (ChatScroll.VerticalOffset >= ChatScroll.ScrollableHeight - 40) ChatScroll.ScrollToEnd();
             }
@@ -218,7 +234,7 @@ public partial class MeetingsWindow
         AskButton.IsEnabled = true;
         if (error != null)
         {
-            block.Foreground = ErrorBrush;
+            Paint(block, TextBlock.ForegroundProperty, ErrorBrush);
             block.Text = (answer.Length > 0 ? answer + "\n\n" : "") + $"(The answer failed: {error}. Nothing was saved; ask again.)";
             StatusText.Text = $"The answer failed: {error}";
             if (AskBox.Text.Length == 0) AskBox.Text = question;

@@ -29,6 +29,14 @@ public abstract class Observable : INotifyPropertyChanged
 /// <summary>One button of the meeting-type picker.</summary>
 public sealed record MeetingChoice(string Name, bool IsSelected);
 
+/// <summary>A piece of a long line that is already translated, shown as a row of its own above the rest.</summary>
+/// <param name="SpeakerLabel">"Name: " on the first row of a line, otherwise "".</param>
+/// <param name="Original">The English of the piece, or "" when the original is hidden.</param>
+public sealed record CaptionRow(string SpeakerLabel, string Translated, string Original)
+{
+    public bool HasOriginal => Original.Length > 0;
+}
+
 /// <summary>One line in the overlay.</summary>
 public sealed class CaptionLineViewModel(string lineId) : Observable
 {
@@ -44,14 +52,35 @@ public sealed class CaptionLineViewModel(string lineId) : Observable
     public CaptionTranslation? LastTranslation { get; set; }
 
     public string Speaker { get => _speaker; set { if (Set(ref _speaker, value)) Raise(nameof(SpeakerLabel)); } }
-    public string SpeakerLabel => Speaker.Length > 0 ? Speaker + ": " : "";
+    /// <summary>The name goes on the first row only: the first piece row when there are some.</summary>
+    public string SpeakerLabel => Speaker.Length > 0 && Pieces.Count == 0 ? Speaker + ": " : "";
+    private string Label => Speaker.Length > 0 ? Speaker + ": " : "";
+
+    /// <summary>Rows above the main one: pieces of a long line, each translated on its own.</summary>
+    public ObservableCollection<CaptionRow> Pieces { get; } = new();
+
+    /// <summary>Shows these pieces (English, Vietnamese) as rows; leaves the collection alone when nothing changed.</summary>
+    public void SetPieces(IReadOnlyList<TranslatedPiece> pieces, bool showOriginal)
+    {
+        var rows = pieces.Select((p, i) => new CaptionRow(i == 0 ? Label : "", p.Vietnamese, showOriginal ? p.English : "")).ToList();
+        if (rows.SequenceEqual(Pieces)) return;
+        Pieces.Clear();
+        foreach (var r in rows) Pieces.Add(r);
+        Raise(nameof(SpeakerLabel));
+    }
     /// <summary>Large text: Vietnamese once translated, otherwise the English being spoken (italic).</summary>
     public string Primary { get => _primary; set => Set(ref _primary, value); }
     /// <summary>Small muted text: the original English.</summary>
     public string Secondary { get => _secondary; set { if (Set(ref _secondary, value)) Raise(nameof(HasSecondary)); } }
     public bool HasSecondary => Secondary.Length > 0;
-    public bool IsPending { get => _isPending; set => Set(ref _isPending, value); }
+    public bool IsPending { get => _isPending; set { if (Set(ref _isPending, value)) Raise(nameof(IsDone)); } }
+    public bool IsDone => !IsPending;
     public bool IsFallback { get => _isFallback; set => Set(ref _isFallback, value); }
+
+    /// <summary>The translated start of a line that is still being spoken.</summary>
+    public InterimTranslation? Interim { get; set; }
+    /// <summary>The English text last seen for this line.</summary>
+    public string Spoken { get; set; } = "";
 }
 
 /// <summary>
@@ -130,22 +159,36 @@ public sealed class OverlayViewModel : Observable
         IsReading = status.State == ReaderState.Reading;
     }
 
-    public void OnPartial(CaptionEvent e)
+    public void OnPartial(CaptionEvent e) => ShowSpoken(GetOrAdd(e.LineId), e.Speaker, e.Text);
+
+    // Stays italic (or with an italic English tail) until the translation arrives.
+    public void OnFinal(CaptionEvent e) => ShowSpoken(GetOrAdd(e.LineId), e.Speaker, e.Text);
+
+    /// <summary>More of a line that is still being spoken has been translated.</summary>
+    public void OnInterim(InterimTranslation t)
     {
-        var line = GetOrAdd(e.LineId);
-        line.Speaker = e.Speaker;
-        line.Primary = e.Text;
-        line.Secondary = "";
-        line.IsPending = true;
+        if (!_byId.TryGetValue(t.LineId, out var line) || line.LastTranslation != null && !line.IsPending) return;
+        line.Interim = t;
+        ShowSpoken(line, line.Speaker.Length > 0 ? line.Speaker : t.Speaker, line.Spoken);
     }
 
-    public void OnFinal(CaptionEvent e)
+    /// <summary>English being spoken: one row per piece already translated, then the rest in italic.</summary>
+    private void ShowSpoken(CaptionLineViewModel line, string speaker, string text)
     {
-        var line = GetOrAdd(e.LineId);
-        line.Speaker = e.Speaker;
-        line.Primary = e.Text;
+        line.Speaker = speaker;
+        line.Spoken = text;
         line.Secondary = "";
-        line.IsPending = true; // stays italic until the translation arrives
+        line.IsPending = true;
+        var rest = line.Interim is { } t ? LiveSegmenter.Remainder(text, t.English, t.Words) : null;
+        if (rest == null)
+        {
+            line.Interim = null; // Teams rewrote the start: show the English again
+            line.SetPieces([], ShowOriginal);
+            line.Primary = text;
+            return;
+        }
+        line.SetPieces(line.Interim!.Pieces, ShowOriginal);
+        line.Primary = rest.Length > 0 ? rest : "…";
     }
 
     public void OnDiscarded(CaptionEvent e)
@@ -164,9 +207,22 @@ public sealed class OverlayViewModel : Observable
 
     private void ShowTranslation(CaptionLineViewModel line, CaptionTranslation t)
     {
+        line.Interim = null;
         line.Speaker = t.Speaker;
-        line.Primary = t.Translated;
-        line.Secondary = t.IsFallback ? "(not translated)" : _options.ShowOriginal ? t.Original : "";
+        if (!t.IsFallback && t.Pieces is { Count: > 0 } pieces)
+        {
+            // Translated piece by piece: every piece keeps its own row, the last one is the main row.
+            var last = pieces[^1];
+            line.SetPieces(pieces.Take(pieces.Count - 1).ToList(), ShowOriginal);
+            line.Primary = last.Vietnamese;
+            line.Secondary = ShowOriginal ? last.English : "";
+        }
+        else
+        {
+            line.SetPieces([], ShowOriginal);
+            line.Primary = t.Translated;
+            line.Secondary = t.IsFallback ? "(not translated)" : _options.ShowOriginal ? t.Original : "";
+        }
         line.IsFallback = t.IsFallback;
         line.IsPending = false;
     }

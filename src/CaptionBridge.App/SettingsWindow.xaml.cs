@@ -20,6 +20,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppConfig current, ConfigStore store)
     {
         InitializeComponent();
+        Theme.Track(this);
         _store = store;
         Result = Clone(current);
         Load();
@@ -27,6 +28,22 @@ public partial class SettingsWindow : Window
 
     private static AppConfig Clone(AppConfig c) =>
         JsonSerializer.Deserialize<AppConfig>(JsonSerializer.Serialize(c, ConfigStore.Json), ConfigStore.Json)!;
+
+    private bool _removeHanziToken;
+
+    private static bool SafeHas(string target)
+    {
+        try { return CredentialStore.Read(target) != null; }
+        catch (Exception) { return false; }
+    }
+
+    private void OnClearHanziToken(object sender, RoutedEventArgs e)
+    {
+        _removeHanziToken = true;
+        HanziToken.Clear();
+        ClearHanziToken.IsEnabled = false;
+        HanziStatus.Text = "The token will be removed when you click Save.";
+    }
 
     private void Load()
     {
@@ -38,6 +55,15 @@ public partial class SettingsWindow : Window
                 ? "No key saved here; using the ANTHROPIC_API_KEY environment variable."
                 : "No key saved. Paste your Anthropic API key (it is stored in Windows Credential Manager, never in a file).";
         ClearKey.IsEnabled = hasKey;
+        var hasToken = SafeHas(CredentialStore.HanzilingoTokenTarget);
+        HanziStatus.Text = hasToken
+            ? "A token is saved in Windows Credential Manager: words you add in Meetings → Learn English go to your Hanzilingo notebook."
+            : "No token: added words are saved to a local file (_Vocabulary\\vocabulary.csv in the transcripts folder). " +
+              "To send them to Hanzilingo, paste the token from hanzilingo.com → Settings → Extension.";
+        ClearHanziToken.IsEnabled = hasToken;
+        var theme = Theme.Normalize(c.Theme);
+        foreach (System.Windows.Controls.ComboBoxItem item in ThemeBox.Items)
+            if ((string)item.Tag == theme) ThemeBox.SelectedItem = item;
         Model.Text = c.Translator.Model;
         TranslateEnabled.IsChecked = c.Translator.Enabled;
 
@@ -117,7 +143,20 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        try
+        {
+            var token = HanziToken.Password.Trim();
+            if (token.Length > 0) CredentialStore.Write(CredentialStore.HanzilingoTokenTarget, token);
+            else if (_removeHanziToken) CredentialStore.Delete(CredentialStore.HanzilingoTokenTarget);
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Could not save the Hanzilingo token to Credential Manager: {ex.Message}");
+            return;
+        }
+
         var c = Result;
+        c.Theme = (ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string ?? Theme.FollowSystem;
         c.Translator.Model = string.IsNullOrWhiteSpace(Model.Text) ? "claude-haiku-5-5" : Model.Text.Trim();
         c.Translator.Enabled = TranslateEnabled.IsChecked == true;
         c.Overlay.FontSize = Math.Round(FontSizeSlider.Value);

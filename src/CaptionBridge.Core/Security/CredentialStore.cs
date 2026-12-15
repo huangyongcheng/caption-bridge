@@ -8,6 +8,8 @@ namespace CaptionBridge.Core.Security;
 public static class CredentialStore
 {
     public const string ApiKeyTarget = "CaptionBridge/AnthropicApiKey";
+    /// <summary>The user's Hanzilingo app token (for adding words to their vocabulary notebook).</summary>
+    public const string HanzilingoTokenTarget = "CaptionBridge/HanzilingoToken";
 
     public static string? Read(string target)
     {

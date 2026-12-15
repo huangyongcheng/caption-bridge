@@ -30,6 +30,7 @@ public partial class App : System.Windows.Application
     private DispatcherTimer _askTimer = null!;
 
     private Mutex? _singleInstance;
+    private EventWaitHandle? _showMeetingsSignal;
     private ILoggerFactory _loggerFactory = null!;
     private ILogger _log = null!;
     private ConfigStore _store = null!;
@@ -56,12 +57,15 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         _singleInstance = new Mutex(true, @"Local\CaptionBridge.SingleInstance", out var isFirst);
+        _showMeetingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CaptionBridge.ShowMeetings");
         if (!isFirst)
         {
-            System.Windows.MessageBox.Show("Caption Bridge is already running (see the tray icon).", "Caption Bridge");
+            // Already running: starting the app again just brings up its Meetings window.
+            _showMeetingsSignal.Set();
             Shutdown();
             return;
         }
+        ThreadPool.RegisterWaitForSingleObject(_showMeetingsSignal, (_, _) => Ui(ShowMeetings), null, Timeout.Infinite, false);
 
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Information()
@@ -81,10 +85,12 @@ public partial class App : System.Windows.Application
         _config = LoadOrDefault<AppConfig>(ConfigStore.SettingsFile);
         _selectors = LoadOrDefault<CaptionSelectors>(ConfigStore.SelectorsFile);
         _glossary = LoadOrDefault<Glossary>(ConfigStore.GlossaryFile);
+        Theme.Apply(_config.Theme);
 
         _translator = CreateTranslator();
-        _queue = new TranslationQueue(() => _translator, QueueOptions(), _loggerFactory.CreateLogger<TranslationQueue>());
+        _queue =new TranslationQueue(() => _translator, QueueOptions(), _loggerFactory.CreateLogger<TranslationQueue>());
         _queue.Translated += t => Ui(() => OnTranslated(t));
+        _queue.InterimTranslated += t => Ui(() => _overlayVm.OnInterim(t));
 
         _overlayVm = new OverlayViewModel(_config.Overlay);
         _overlay = new OverlayWindow(_overlayVm);
@@ -95,7 +101,9 @@ public partial class App : System.Windows.Application
         _overlayVm.MeetingType = _config.Transcript.MeetingType;
         _askTimer = new DispatcherTimer { Interval = AskMeetingTypeFor };
         _askTimer.Tick += (_, _) => { _askTimer.Stop(); _overlayVm.AskMeetingType = false; };
-        _overlay.Show();
+        // The overlay starts hidden: the Meetings window opens first and has a button for it. Its window
+        // handle is still needed now, for the global hotkeys.
+        new System.Windows.Interop.WindowInteropHelper(_overlay).EnsureHandle();
         _overlay.ClickThrough = _config.Overlay.ClickThrough;
 
         _tray = new TrayIcon();
@@ -120,6 +128,7 @@ public partial class App : System.Windows.Application
         RegisterHotkeys();
         StartReader();
         UpdateTray();
+        ShowMeetings();
 
         if (Array.Exists(e.Args, a => a.Equals("--simulate", StringComparison.OrdinalIgnoreCase)))
             ToggleSimulator();
@@ -149,6 +158,7 @@ public partial class App : System.Windows.Application
     {
         MaxBatchLines = Math.Clamp(_config.Translator.MaxBatchLines, 1, 3),
         ContextLines = Math.Clamp(_config.Translator.ContextLines, 0, 10),
+        TranslateWhileSpeaking = _config.Translator.TranslateWhileSpeaking,
     };
 
     private ITranslator? CreateTranslator()
@@ -185,8 +195,16 @@ public partial class App : System.Windows.Application
         if (_reader?.IsRunning == true) return;
         _reader?.Dispose();
         _reader = new CaptionReader(_config.Reader, _selectors, _loggerFactory.CreateLogger<CaptionReader>());
-        _reader.CaptionPartial += e => Ui(() => _overlayVm.OnPartial(e));
-        _reader.CaptionDiscarded += e => Ui(() => _overlayVm.OnDiscarded(e));
+        _reader.CaptionPartial += e =>
+        {
+            _queue.OnPartial(e); // reader thread: settled sentences start translating while the speaker goes on
+            Ui(() => _overlayVm.OnPartial(e));
+        };
+        _reader.CaptionDiscarded += e =>
+        {
+            _queue.OnDiscarded(e);
+            Ui(() => _overlayVm.OnDiscarded(e));
+        };
         _reader.CaptionFinal += e =>
         {
             _queue.Enqueue(e); // straight from the reader thread: don't wait for the UI
@@ -196,9 +214,10 @@ public partial class App : System.Windows.Application
         _reader.Start();
     }
 
+    /// <summary>Called on the UI thread, so it does not wait for the reader thread (see CaptionReader.Stop).</summary>
     private void StopReader()
     {
-        _reader?.Stop();
+        _reader?.Stop(wait: false);
         _overlayVm.SetStatus(new ReaderStatus(ReaderState.Stopped, "Paused — right-click the tray icon → Start reading"));
     }
 
@@ -302,10 +321,10 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // Edit the list only while the reader thread is stopped; it is restarted below.
+        // The stopped reader thread may still be finishing a search: replace the list, never edit it in place.
         StopReader();
         if (!_selectors.ProcessNames.Contains(SimulatorProcess, StringComparer.OrdinalIgnoreCase))
-            _selectors.ProcessNames.Add(SimulatorProcess);
+            _selectors.ProcessNames = [.. _selectors.ProcessNames, SimulatorProcess];
 
         _simulator = Process.Start(new ProcessStartInfo("powershell.exe",
             $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"")
@@ -341,10 +360,11 @@ public partial class App : System.Windows.Application
         }
         _simulator = null;
 
-        // Edit the list only while the reader thread is stopped.
+        // The stopped reader thread may still be finishing a search: replace the list, never edit it in place.
         var wasRunning = _reader?.IsRunning == true;
-        if (wasRunning) _reader!.Stop();
-        _selectors.ProcessNames.RemoveAll(p => p.Equals(SimulatorProcess, StringComparison.OrdinalIgnoreCase));
+        if (wasRunning) _reader!.Stop(wait: false);
+        _selectors.ProcessNames = _selectors.ProcessNames
+            .Where(p => !p.Equals(SimulatorProcess, StringComparison.OrdinalIgnoreCase)).ToList();
         if (wasRunning && !Dispatcher.HasShutdownStarted) StartReader();
     }
 
@@ -397,6 +417,7 @@ public partial class App : System.Windows.Application
         _analyzer = CreateAnalyzer();
 
         _overlayVm.ApplyOptions(_config.Overlay);
+        Theme.Apply(_config.Theme);
         RegisterHotkeys();
 
         // Reader options and selectors are read when it starts: restart it (if it was running) to apply them.
@@ -465,8 +486,9 @@ public partial class App : System.Windows.Application
             if (_assistant.IsVisible) _assistant.SavePlacement(_config.Analysis);
             _analysisCts?.Cancel();
             SaveConfigQuietly();
-            StopSimulator();
+            // Reader first, and waiting for it: its last lines must be flushed before the queue completes.
             _reader?.Stop();
+            StopSimulator();
             await _queue.CompleteAsync(TimeSpan.FromSeconds(3)); // finish in-flight translations for the transcript
         }
         catch (Exception ex)
@@ -477,6 +499,7 @@ public partial class App : System.Windows.Application
         {
             _tray.Dispose();
             foreach (Window w in Windows.OfType<Window>().ToList()) w.Close();
+            Pronouncer.Dispose();
             Log.CloseAndFlush();
             _singleInstance?.ReleaseMutex();
             Shutdown();

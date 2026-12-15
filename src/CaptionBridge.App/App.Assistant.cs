@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using CaptionBridge.Core.Analysis;
+using CaptionBridge.Core.Learning;
+using CaptionBridge.Core.Security;
 using CaptionBridge.Core.Transcripts;
 using CaptionBridge.Core.Translation;
 using Microsoft.Extensions.Logging;
@@ -21,6 +23,7 @@ public partial class App
 {
     private volatile IMeetingAnalyzer? _analyzer;
     private volatile IMeetingChat? _chat;
+    private volatile ISentenceTutor? _tutor;
     private AssistantViewModel _assistantVm = null!;
     private AssistantWindow _assistant = null!;
     private DispatcherTimer _assistTimer = null!;
@@ -53,7 +56,9 @@ public partial class App
     {
         var key = ReadApiKey();
         _chat = null;
+        _tutor = null;
         if (key == null && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))) return null;
+        _tutor = new ClaudeSentenceTutor(_config.Analysis, key, _loggerFactory.CreateLogger<ClaudeSentenceTutor>());
         _chat = new ClaudeMeetingChat(_config.Analysis, key, _loggerFactory.CreateLogger<ClaudeMeetingChat>());
         return new ClaudeMeetingAnalyzer(_config.Analysis, key, _loggerFactory.CreateLogger<ClaudeMeetingAnalyzer>());
     }
@@ -192,6 +197,38 @@ public partial class App
 
     // ---------- Meetings window ----------
 
+    private HanzilingoNotebook? _hanzilingo;
+    private string? _hanzilingoKey;
+
+    /// <summary>Hanzilingo when its token is saved in Settings, otherwise a file in the transcripts folder.</summary>
+    private IVocabularyNotebook CreateNotebook()
+    {
+        string? token = null;
+        try { token = CredentialStore.Read(CredentialStore.HanzilingoTokenTarget); }
+        catch (Exception ex) { _log.LogWarning("Could not read the Hanzilingo token: {Message}", ex.Message); }
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            try
+            {
+                // One client per (address, token); a changed setting makes a new one.
+                var key = _config.Vocabulary.HanzilingoUrl + "\n" + token;
+                if (_hanzilingo == null || _hanzilingoKey != key)
+                {
+                    _hanzilingo?.Dispose();
+                    _hanzilingo = new HanzilingoNotebook(_config.Vocabulary.HanzilingoUrl, token);
+                    _hanzilingoKey = key;
+                }
+                return _hanzilingo;
+            }
+            catch (Exception ex) when (ex is ArgumentException or UriFormatException)
+            {
+                _log.LogWarning("Hanzilingo address is not usable ({Message}); using the local notebook", ex.Message);
+            }
+        }
+        return new LocalVocabularyNotebook(Path.Combine(_config.Transcript.ResolveFolder(), "_Vocabulary"));
+    }
+
     private void ShowMeetings()
     {
         foreach (Window w in Windows)
@@ -201,11 +238,29 @@ public partial class App
             open.Activate();
             return;
         }
-        new MeetingsWindow(
+        var window = new MeetingsWindow(
             () => _config.Transcript.ResolveFolder(),
             () => _config.Transcript.MeetingTypes,
             () => _analyzer,
             () => _chat,
-            () => { lock (_transcriptGate) return _transcript?.Folder; }).Show();
+            () => _tutor,
+            CreateNotebook,
+            () => { lock (_transcriptGate) return _transcript?.Folder; });
+        window.OverlayClicked += ToggleOverlay;
+        window.SettingsClicked += ShowSettings;
+        window.SpeakOnClick = _config.SpeakSentenceOnClick;
+        window.SpeakOnClickChanged += on =>
+        {
+            _config.SpeakSentenceOnClick = on;
+            SaveConfigQuietly();
+        };
+        window.ThemeToggleClicked += () =>
+        {
+            _config.Theme = Theme.IsDark ? Theme.Light : Theme.Dark;
+            Theme.Apply(_config.Theme);
+            SaveConfigQuietly();
+        };
+        window.Show();
+        window.Activate();
     }
 }

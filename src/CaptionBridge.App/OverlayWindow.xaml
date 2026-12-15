@@ -64,7 +64,37 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type local:CaptionLineViewModel}">
                         <StackPanel Margin="0,3,0,5">
+                            <!-- Pieces of a long line already translated while it was spoken: one row each. -->
+                            <ItemsControl ItemsSource="{Binding Pieces}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Foreground="White" TextWrapping="Wrap"
+                                                       FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                <Run Text="{Binding SpeakerLabel, Mode=OneWay}" Foreground="#FF8CCBFF" FontWeight="SemiBold"
+                                                     FontSize="{Binding DataContext.SpeakerFontSize, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                <Run Text="{Binding Translated, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Original}" Foreground="#99FFFFFF" TextWrapping="Wrap" Margin="0,1,0,0"
+                                                       FontSize="{Binding DataContext.SecondaryFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       Visibility="{Binding HasOriginal, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- English still being spoken: always one line (newest words; older ones cut off on the left),
+                                 so the overlay does not jump while Teams keeps rewriting it. -->
+                            <DockPanel Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding SpeakerLabel}" Foreground="#FF8CCBFF" FontWeight="SemiBold"
+                                           FontSize="{Binding DataContext.SpeakerFontSize, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Grid ClipToBounds="True" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding Primary}" HorizontalAlignment="Right" TextWrapping="NoWrap"
+                                               FontStyle="Italic" Foreground="#C0E6E6E6"
+                                               FontSize="{Binding DataContext.SpeakerFontSize, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                </Grid>
+                            </DockPanel>
                             <TextBlock Style="{StaticResource PrimaryText}"
+                                       Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}"
                                        FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}">
                                 <Run Text="{Binding SpeakerLabel, Mode=OneWay}" Foreground="#FF8CCBFF" FontStyle="Normal" FontWeight="SemiBold"
                                      FontSize="{Binding DataContext.SpeakerFontSize, RelativeSource={RelativeSource AncestorType=Window}}" />

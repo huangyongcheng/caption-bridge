@@ -2,19 +2,43 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Caption Bridge — Settings" Width="560" SizeToContent="Height"
-        ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13">
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
     <Window.Resources>
         <Style TargetType="TextBlock" x:Key="Label">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,6,12,6" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
         </Style>
-        <Style TargetType="GroupBox">
+        <Style TargetType="GroupBox" BasedOn="{StaticResource ThemedGroupBox}">
             <Setter Property="Margin" Value="0,0,0,10" />
-            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Padding" Value="10,6" />
         </Style>
+        <!-- Standard controls follow the light/dark theme (Themes.xaml). -->
+        <Style TargetType="TextBox" BasedOn="{StaticResource ThemedTextBox}" />
+        <Style TargetType="PasswordBox" BasedOn="{StaticResource ThemedPasswordBox}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource ThemedCheckBox}" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource ThemedComboBox}" />
+        <Style TargetType="Button" BasedOn="{StaticResource FlatButton}" />
     </Window.Resources>
 
     <StackPanel Margin="16">
+        <GroupBox Header="Appearance">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Label}" Text="Theme" />
+                <ComboBox x:Name="ThemeBox" Grid.Column="1" HorizontalAlignment="Left" MinWidth="200" VerticalAlignment="Center"
+                          ToolTip="Colours of the Meetings, Add word and Settings windows. The caption overlay is always dark.">
+                    <ComboBoxItem Content="Follow Windows" Tag="System" />
+                    <ComboBoxItem Content="Light" Tag="Light" />
+                    <ComboBoxItem Content="Dark" Tag="Dark" />
+                </ComboBox>
+            </Grid>
+        </GroupBox>
+
         <GroupBox Header="Translation (Claude)">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -29,7 +53,7 @@
                 <TextBlock Style="{StaticResource Label}" Text="API key" />
                 <PasswordBox x:Name="ApiKey" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
                 <Button x:Name="ClearKey" Grid.Column="2" Content="Remove" Margin="8,0,0,0" Padding="10,3" Click="OnClearKey" />
-                <TextBlock x:Name="KeyStatus" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Foreground="Gray" FontSize="12"
+                <TextBlock x:Name="KeyStatus" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Foreground="{DynamicResource Muted}" FontSize="12"
                            TextWrapping="Wrap" Margin="0,0,0,6" />
 
                 <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Model" />
@@ -108,19 +132,38 @@
                 <Grid.RowDefinitions>
                     <RowDefinition /><RowDefinition /><RowDefinition />
                 </Grid.RowDefinitions>
-                <CheckBox x:Name="SaveTranscript" Grid.Column="1" Margin="0,6"
-                          Content="Save transcripts: one folder per meeting, full (VI + EN) and English-only .txt" />
+                <CheckBox x:Name="SaveTranscript" Grid.Column="1" Margin="0,6">
+                    <TextBlock TextWrapping="Wrap" Text="Save transcripts: one folder per meeting, full (VI + EN) and English-only .txt" />
+                </CheckBox>
                 <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Folder" />
                 <DockPanel Grid.Row="1" Grid.Column="1">
                     <Button DockPanel.Dock="Right" Content="Browse…" Padding="10,3" Margin="6,0,0,0" Click="OnBrowseTranscriptFolder" />
                     <TextBox x:Name="TranscriptFolder" VerticalAlignment="Center" Padding="3" />
                 </DockPanel>
-                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="Gray" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="Sub-folders: AI-Factory, AI-Daily, Meeting-Up, Chapterlead (tray → Meeting type). Each meeting: a folder named by date and time." />
             </Grid>
         </GroupBox>
 
-        <TextBlock x:Name="Error" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
+        <GroupBox Header="Vocabulary notebook (Hanzilingo)">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource Label}" Text="Hanzilingo token" />
+                <PasswordBox x:Name="HanziToken" Grid.Column="1" VerticalAlignment="Center" Padding="3" />
+                <Button x:Name="ClearHanziToken" Grid.Column="2" Content="Remove" Margin="8,0,0,0" Padding="10,3" Click="OnClearHanziToken" />
+                <TextBlock x:Name="HanziStatus" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Foreground="{DynamicResource Muted}" FontSize="12"
+                           TextWrapping="Wrap" Margin="0,0,0,6" />
+            </Grid>
+        </GroupBox>
+
+        <TextBlock x:Name="Error" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Save" IsDefault="True" Width="90" Padding="0,4" Click="OnSave" />

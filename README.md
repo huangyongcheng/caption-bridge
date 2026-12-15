@@ -16,10 +16,12 @@ Teams caption pane ──UIA──▶ CaptionReader ──CaptionFinal──▶ 
 
 1. Build once (needs the .NET 8 SDK: `winget install Microsoft.DotNet.SDK.8`):
    ```powershell
+   .\tools\GetPiper.ps1   # optional, once: natural voice for Learn English (about 100 MB)
    .\publish.ps1
    ```
    This runs the unit tests and writes `publish\CaptionBridge.exe`, a self-contained single file that doesn't need .NET installed. Next to it are `appsettings.json`, `selectors.json`, `glossary.json` and `tools\TeamsUiaDump.exe`.
-2. Run `publish\CaptionBridge.exe`. A **VI** icon appears in the tray, and an overlay near the bottom of the screen shows "Waiting for Teams…".
+   `.\publish.ps1 -Zip` also packs that folder as `dist\CaptionBridge-<version>-portable-win-x64.zip`: unzip it anywhere and run `CaptionBridge.exe`.
+2. Run `publish\CaptionBridge.exe`. The **Meetings** window opens and a speech-bubble icon appears in the tray. Click **💬 Live captions** in the Meetings window to show the caption overlay (near the bottom of the screen, "Waiting for Teams…"). Captions are read and saved whether the overlay is shown or not. Clicking the tray icon, or starting the exe again while it runs, brings the Meetings window back.
 3. Right-click the tray icon → **Settings…** → paste your Anthropic API key → **Save**. The key is stored in Windows Credential Manager (`CaptionBridge/AnthropicApiKey`), never in a file. If no key is saved, the `ANTHROPIC_API_KEY` environment variable is used instead. With neither, captions are shown in English only.
 4. Join a Teams meeting and turn on **Live captions** (More … → Language and speech → Show live captions). The overlay status changes to "Reading captions".
 
@@ -42,12 +44,16 @@ You can also run it on its own: `powershell -ExecutionPolicy Bypass -File tools\
 |---|---|
 | Move / resize | Drag anywhere / drag the grip at the bottom-right corner |
 | Click-through (mouse clicks pass through to Teams) | **Ctrl+Alt+T** (toggle), or tray → Click-through |
-| Show / hide | **Ctrl+Alt+H**, or double-click the tray icon |
+| Show / hide | **Ctrl+Alt+H**, the **💬 Live captions** button in the Meetings window, or tray → Show/Hide overlay |
 | Lines | Speaker + Vietnamese (large), original English (small, muted). A line still being spoken is shown in *italics* in English, then replaced when its translation arrives. A line that couldn't be translated stays in English, marked "(not translated)". |
 
 Tray menu: Start/Stop reading, Show/Hide overlay, Click-through, Meeting type, Start new transcript, AI assistant, Meetings…, Settings, Open transcripts / config / logs folder, Exit.
 
 **Settings** (saved to `%APPDATA%\CaptionBridge\appsettings.json`): API key, model, translation on/off, font size, background opacity, show original, hotkeys, finalize delay, transcript on/off and folder (with Browse…). There are also buttons to edit `selectors.json` and `glossary.json`.
+
+## Light and dark mode
+
+The Meetings, Add-word and Settings windows have a light and a dark theme. **Settings → Appearance → Theme**: Follow Windows (default), Light or Dark; the **🌙 / ☀** button at the top of the Meetings window switches at once. The choice is saved as `Theme` in appsettings.json. The caption overlay and the AI assistant panel are always dark. Colours are defined in `Theme.cs`, control styles in `Themes.xaml`.
 
 ## Files and folders
 
@@ -87,11 +93,37 @@ Settings are in the `Analysis` section of appsettings.json. `Analysis.Model` is 
 Tray → **Meetings…**, or the **🗂 Meetings** button on the overlay.
 
 - Left: every saved meeting, newest first, with its type, length, line count and speakers. Filter by type with the chips; the search box looks in dates, speakers and the transcript text. The meeting being recorded is marked **LIVE**; ✨ marks meetings that have an AI analysis.
-- Right: the selected meeting, with four tabs: **AI analysis**, **Vietnamese + English**, **English only**, **Ask AI**.
+- Right: the selected meeting, with five tabs: **AI analysis**, **Vietnamese + English**, **English only**, **Learn English**, **Ask AI**.
 - **Analyze with AI** sends the English transcript to Claude and saves the result as `… - analysis.md` (summary, key points, decisions, action items, follow-up questions).
 - **Ask AI** tab: ask anything about the selected meeting (Vietnamese or English; Enter sends, Shift+Enter is a new line). The answer is in Vietnamese, streams in as it is written, and uses only the transcript: if the transcript does not say, the answer says so. Each fact carries the timestamp of its line, e.g. `[10:02:31]`; click it to jump to that line in the Vietnamese + English tab. Follow-up questions work (the last 12 turns are sent along). The buttons above the box are ready-made questions. Questions and answers are saved as `… - qa.md` in the meeting's folder and shown again next time; **Clear** deletes them. It also works on the meeting being recorded: each question reads the transcript as it is at that moment.
 - **Copy** copies the tab you are looking at. **Open folder** shows the files in Explorer.
 - **Move to** re-files a finished meeting under another type (folder and file names change). **Delete** sends the meeting's folder to the Recycle Bin. Both are disabled for the meeting being recorded: use the overlay's meeting-type picker for that one.
+
+### Learn English tab
+
+Every caption line of the meeting is a sentence to study. Click one and the right-hand side shows:
+
+- **Câu gốc**: the line as it was captured.
+- **Câu đã sửa**: the same sentence with only grammar, spelling, capitals and punctuation fixed (the wording stays the speaker's), a short note on what was fixed, its IPA and its Vietnamese meaning.
+- **Từ trong câu này**: the words and phrases of that sentence only, each with IPA, part of speech and Vietnamese meaning. Words that belong together (phrasal verbs, collocations, compound nouns) are one entry.
+- **Cấu trúc ngữ pháp**: the 1–3 structures worth reusing, with formula, Vietnamese explanation and another example.
+
+**Pronunciation**: 🔊 next to the original sentence, the corrected sentence, each word and each grammar example reads it aloud. Tick **🔊 Tự đọc câu** (above the list; remembered) to hear a sentence whenever you click it in the list. Clicking another 🔊 stops the one playing.
+
+- The voice is [Piper](https://github.com/rhasspy/piper) (offline neural text-to-speech, MIT licence) with `en_US-lessac-medium`, from `tools\piper` next to the exe. `tools\GetPiper.ps1` downloads it into the repo's `tools\piper` (not committed); build and publish copy it. Another voice: `.\tools\GetPiper.ps1 -Voice en_US-amy-medium`, then delete the old `.onnx` files from `tools\piper\voices` (the first one alphabetically is used). Piper starts in the background the first time you open a sentence and stays running (about 100 MB of memory) until the app exits; each sentence is synthesized once per session, into `%TEMP%\CaptionBridge-speech`.
+- Without `tools\piper`, the English voice built into Windows (Zira or David) is used.
+
+A sentence is analysed by Claude the first time you click it (a few seconds); **Analyze all** does the whole meeting, 4 lines per request. Notes are kept in `… - learn.json` in the meeting's folder, so each line is analysed once.
+
+**＋** next to a word opens the **Thêm từ vựng** dialog, filled in with the word, its IPA, meaning, part of speech, the sentence as its example and "<meeting type> <date>" as its topic. Check or edit any field (and add a note under **Ghi nhớ**), then click **＋ Thêm từ vựng** (Ctrl+Enter); **Huỷ** (Esc) adds nothing. In the dialog:
+
+- **✨ Tự động điền** (or Enter in the word box) asks Claude (`Analysis.Model`, your Anthropic key) for the IPA, meaning, part of speech, an example and a memory tip. For the word the dialog opened with, it fills only the fields that are empty; after you change the word, it replaces them (an example that still contains the word is kept).
+- **Thêm vào danh sách tạo video** (Hanzilingo notebook only) also puts the word on Hanzilingo's video list after saving it (`POST <Vocabulary.HanzilingoUrl>/api/flutter/vocab/create-video`). If that step fails, the word is still saved and the status bar says so. The choice is remembered until the app closes.
+
+The word then goes to your vocabulary notebook:
+
+- With a **Hanzilingo token** saved in Settings (it is kept in Windows Credential Manager), the word goes to your Hanzilingo notebook (`POST <Vocabulary.HanzilingoUrl>/api/vocab/items`, language English). Get the token at hanzilingo.com → Settings → Extension. Adding the same word to the same topic again replaces it.
+- Without a token, words are saved on this PC: `<transcripts>\_Vocabulary\vocabulary.json` and `vocabulary.csv`.
 
 ## Glossary (`glossary.json`)
 
@@ -147,6 +179,8 @@ Duplicates are dropped by speaker + normalized text within `DedupWindowSeconds` 
 - thinking off and low effort, for low latency;
 - the system prompt and glossary marked for prompt caching (Haiku only caches prompts above a minimum length, so with a short glossary this has no effect);
 - an 8 s timeout, with up to 2 SDK retries using exponential backoff.
+
+**Translating while someone is still talking.** Teams keeps one speaker's whole monologue as one caption line that keeps growing, and a line is only final when the speaker pauses or someone else speaks, which can take a minute. So `TranslationQueue` also watches lines that are still changing (`LiveSegmenter`): once a sentence is followed by at least 2 more words, it is translated straight away (a long clause is cut at a comma after 8+ words, text without punctuation every 20 words). The overlay shows each translated piece as a row of its own (Vietnamese, with its English in small type), and the English still being spoken as one small italic line at the bottom (only its newest words; the line never grows, so the overlay does not jump while Teams rewrites it); the pieces stay separate rows once the line is final. When the line is final, only the part not yet translated is sent (with the translated start as context). If Teams rewrote the start in the meantime, the whole line is translated again. Pieces shorter than 3 words wait for more. Teams also reuses the element of a line for the next thing said; a different speaker, or text that neither starts like the old one nor keeps half its words, starts a new line (`LineStabilizer.IsNewUtterance`). Turn it off with `"Translator": { "TranslateWhileSpeaking": false }` in `appsettings.json` (read at startup).
 
 On any error, a refusal, or a reply that can't be split into lines, it shows the original English. A multi-line batch is first retried line by line. Lines that take longer than 1.5 s after finalizing are logged. `ITranslator` is the extension point for other providers.
 

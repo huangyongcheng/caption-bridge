@@ -1,4 +1,5 @@
 using CaptionBridge.Core.Analysis;
+using CaptionBridge.Core.Learning;
 using CaptionBridge.Core.Transcripts;
 using CaptionBridge.Core.Translation;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -165,4 +166,148 @@ public class MeetingQaTests
 
     [Fact]
     public void Empty_or_foreign_text_gives_no_turns() => Assert.Empty(MeetingQa.Parse("# something else\n\ntext"));
+}
+
+public class SentenceStudyTests
+{
+    [Fact]
+    public void Parses_transcript_lines_with_and_without_speaker()
+    {
+        var lines = StudyStore.ParseTranscript(
+            "Meeting transcript (English): AI-Daily — 2026-12-12 10:02\r\n\r\n[10:02:00] Bob Tran: today i fix the bug\r\n[10:02:05] and then ship it\r\n");
+        Assert.Equal([new TranscriptLine("10:02:00", "Bob Tran", "today i fix the bug"), new TranscriptLine("10:02:05", "", "and then ship it")], lines);
+    }
+
+    [Fact]
+    public void Reads_study_notes_by_line_number()
+    {
+        var lines = new[] { new TranscriptLine("10:02:00", "Bob", "today i going fix the login bug"), new TranscriptLine("10:02:05", "Bob", "Thanks.") };
+        var reply = """
+            {"lines":[
+              {"n":2,"corrected":"Thanks.","changes":"","ipa":"/θæŋks/","vi":"Cảm ơn.","words":[{"text":"thanks","ipa":"θæŋks","pos":"Interjection","vi":"cảm ơn"}],"grammar":[]},
+              {"n":1,"corrected":"Today I'm going to fix the login bug.","changes":"Thêm 'am' và 'to'.","ipa":"təˈdeɪ","vi":"Hôm nay tôi sẽ sửa lỗi đăng nhập.",
+               "words":[{"text":"login bug","ipa":"ˈlɒɡɪn bʌɡ","pos":"phrase","vi":"lỗi đăng nhập"},{"text":" ","vi":"x"}],
+               "grammar":[{"name":"be going to + V","pattern":"S + am/is/are + going to + V","vi":"Dự định.","example":"I'm going to call her.","exampleVi":"Tôi sẽ gọi cô ấy."}]}
+            ]}
+            """;
+
+        var studies = ClaudeSentenceTutor.ParseReply(reply, lines);
+
+        Assert.NotNull(studies);
+        Assert.Equal("today i going fix the login bug", studies[0].Original);
+        Assert.True(studies[0].WasCorrected);
+        Assert.Equal("login bug", Assert.Single(studies[0].Words).Text);
+        Assert.Equal("be going to + V", Assert.Single(studies[0].Grammar).Name);
+        Assert.False(studies[1].WasCorrected);
+        Assert.Equal("θæŋks", studies[1].Ipa);
+        Assert.Equal("interjection", studies[1].Words[0].Pos);
+    }
+
+    [Fact]
+    public void A_missing_line_makes_the_reply_unusable()
+    {
+        var lines = new[] { new TranscriptLine("", "", "one"), new TranscriptLine("", "", "two") };
+        Assert.Null(ClaudeSentenceTutor.ParseReply("""{"lines":[{"n":1,"corrected":"One."}]}""", lines));
+    }
+
+    [Fact]
+    public void Store_round_trips_by_line_text()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cb-learn-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var studies = new Dictionary<string, SentenceStudy>
+            {
+                [StudyStore.Key("hello   there")] = new() { Original = "hello   there", Corrected = "Hello there.", Vi = "Xin chào." },
+            };
+            StudyStore.Save(path, studies);
+            var loaded = StudyStore.Load(path);
+            Assert.Equal("Hello there.", loaded["hello there"].Corrected);
+            Assert.Empty(StudyStore.Load(path + ".missing"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}
+
+public class VocabularyNotebookTests
+{
+    private static readonly VocabularyEntry Entry = new("write down", "raɪt daʊn", "phrase", "ghi lại",
+        "Can you write down the risks in Jira?", "Bạn ghi lại các rủi ro vào Jira được không?", "AI-Daily 2026-12-12");
+
+    private sealed class FakeServer(System.Net.HttpStatusCode status, string reply) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Request;
+        public string Body = "";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Request = request;
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(status) { Content = new StringContent(reply) };
+        }
+    }
+
+    [Fact]
+    public async Task Local_notebook_keeps_one_entry_per_word_and_writes_csv()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cb-vocab-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var notebook = new LocalVocabularyNotebook(dir);
+            await notebook.AddAsync(Entry, CancellationToken.None);
+            await notebook.AddAsync(Entry with { Word = "Write Down", Meaning = "viết ra, \"ghi\" lại" }, CancellationToken.None);
+            await notebook.AddAsync(Entry with { Word = "pilot" }, CancellationToken.None);
+
+            var all = notebook.Load();
+            Assert.Equal(["Write Down", "pilot"], all.Select(e => e.Word));
+            var csv = File.ReadAllText(notebook.CsvPath);
+            Assert.StartsWith("word,ipa,part_of_speech,meaning", csv);
+            Assert.Contains("\"viết ra, \"\"ghi\"\" lại\"", csv);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task Hanzilingo_request_matches_its_add_vocabulary_api()
+    {
+        var server = new FakeServer(System.Net.HttpStatusCode.OK, """{"item":{},"created":true}""");
+        using var notebook = new HanzilingoNotebook("https://hanzilingo.example", "tok-123", server);
+
+        await notebook.AddAsync(Entry, CancellationToken.None);
+
+        Assert.Equal("https://hanzilingo.example/api/vocab/items", server.Request!.RequestUri!.ToString());
+        Assert.Equal("tok-123", server.Request.Headers.GetValues(HanzilingoNotebook.TokenHeader).Single());
+        using var body = System.Text.Json.JsonDocument.Parse(server.Body);
+        var root = body.RootElement;
+        Assert.Equal("write down", root.GetProperty("hanzi_simplified").GetString());
+        Assert.Equal("raɪt daʊn", root.GetProperty("pinyin").GetString());
+        Assert.Equal("ghi lại", root.GetProperty("meaning_vi").GetString());
+        Assert.Equal("en", root.GetProperty("language_code").GetString());
+        Assert.Equal("phrase", root.GetProperty("pos").GetString());
+        Assert.Equal("AI-Daily 2026-12-12", root.GetProperty("category_name").GetString());
+        // "notes" is a JSON string holding the example sentence.
+        using var notes = System.Text.Json.JsonDocument.Parse(root.GetProperty("notes").GetString()!);
+        var example = notes.RootElement.GetProperty("examples")[0];
+        Assert.Equal(Entry.Example, example.GetProperty("zh").GetString());
+        Assert.Equal(Entry.ExampleVi, example.GetProperty("vi").GetString());
+    }
+
+    [Fact]
+    public async Task Hanzilingo_rejected_token_is_reported()
+    {
+        using var notebook = new HanzilingoNotebook("https://hanzilingo.example", "bad",
+            new FakeServer(System.Net.HttpStatusCode.Unauthorized, """{"error":"Unauthorized"}"""));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => notebook.AddAsync(Entry, CancellationToken.None));
+        Assert.Contains("token", ex.Message);
+    }
+
+    [Fact]
+    public void Hanzilingo_token_is_never_sent_over_plain_http() =>
+        Assert.Throws<ArgumentException>(() => new HanzilingoNotebook("http://hanzilingo.example", "tok"));
 }

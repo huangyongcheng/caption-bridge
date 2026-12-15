@@ -74,7 +74,8 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _icon.DoubleClick += (_, _) => ToggleOverlayClicked?.Invoke();
+        // Left click opens the Meetings window (the app's home); the overlay is toggled from there or the menu.
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) MeetingsClicked?.Invoke(); };
 
         // Diagnostics: shows in the log whether the menu opened and which item (if any) was clicked.
         menu.Opened += (_, _) => Trace?.Invoke("Tray menu opened");
@@ -118,8 +119,26 @@ public sealed class TrayIcon : IDisposable
     public void ShowBalloon(string title, string text, ToolTipIcon icon = ToolTipIcon.Info) =>
         _icon.ShowBalloonTip(5000, title, text, icon);
 
-    /// <summary>Draws a small "VI" speech-bubble icon at runtime.</summary>
+    /// <summary>The app icon (app.ico resource) at tray size; if it can't be read, a drawn "VI" bubble.</summary>
     private static Icon CreateIcon()
+    {
+        try
+        {
+            var resource = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app.ico"));
+            if (resource != null)
+            {
+                using var stream = resource.Stream;
+                return new Icon(stream, SystemInformation.SmallIconSize);
+            }
+        }
+        catch (Exception)
+        {
+            // fall through to the drawn icon
+        }
+        return DrawFallbackIcon();
+    }
+
+    private static Icon DrawFallbackIcon()
     {
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))

@@ -83,6 +83,8 @@ public sealed class ClaudeTranslator : ITranslator
         sb.AppendLine("The input is live speech-to-text from a meeting: it can be unpunctuated or contain recognition errors. " +
                       "Translate the intended meaning, in a natural spoken register.");
         sb.AppendLine("Lines under \"Context\" were already translated; use them only to keep terms, pronouns and tone consistent.");
+        sb.AppendLine("A line may be only the next piece of a sentence that started in the last context line or goes on later: " +
+                      "translate just that piece so that the pieces read naturally one after another.");
         sb.AppendLine("Reply with one line per numbered input line, in the same order, each starting with its number and a period " +
                       "(\"1. …\"). Do not include the speaker's name, notes, or the English text.");
 

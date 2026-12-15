@@ -218,4 +218,40 @@ public class LineStabilizerTests
         second.Update([Item("a", "Alice", "Two")], At(0));
         Assert.NotEqual(first.Flush(At(100)).Single().LineId, second.Flush(At(100)).Single().LineId);
     }
+
+    [Fact]
+    public void Reused_element_with_new_words_starts_a_new_line()
+    {
+        var s = Create();
+        var first = s.Update([Item("a", "Alice", "The login page is slow when you open it")], At(0)).Single();
+        var events = s.Update([Item("a", "Alice", "Next we talk about testing")], At(300));
+
+        Assert.Equal([CaptionEventKind.Final, CaptionEventKind.Partial], events.Select(e => e.Kind));
+        Assert.Equal(first.LineId, events[0].LineId);
+        Assert.Equal("The login page is slow when you open it", events[0].Text);
+        Assert.NotEqual(first.LineId, events[1].LineId);
+        Assert.Equal("Next we talk about testing", events[1].Text);
+    }
+
+    [Fact]
+    public void Reused_element_after_final_gets_a_new_line_id()
+    {
+        var s = Create();
+        var first = s.Update([Item("a", "Alice", "Testing is almost finished now")], At(0)).Single();
+        s.Tick(At(1000));
+        var next = s.Update([Item("a", "Alice", "Everyone can join on Friday")], At(5000)).Single();
+        Assert.Equal(CaptionEventKind.Partial, next.Kind);
+        Assert.NotEqual(first.LineId, next.LineId);
+    }
+
+    [Fact]
+    public void Rewrites_of_the_same_sentence_keep_the_line()
+    {
+        var s = Create();
+        var first = s.Update([Item("a", "Alice", "we fixed the login because I'm sure")], At(0)).Single();
+        var e1 = s.Update([Item("a", "Alice", "We fixed the login, because I am sure that")], At(200)).Single();
+        var e2 = s.Update([Item("a", "Alice", "So we fixed the login because I'm sure that not")], At(400)).Single();
+        Assert.Equal(first.LineId, e1.LineId);
+        Assert.Equal(first.LineId, e2.LineId);
+    }
 }

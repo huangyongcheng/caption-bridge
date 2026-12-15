@@ -30,6 +30,8 @@ public sealed class TranscriptWriter
     public string AnalysisPath { get; private set; } = "";
     /// <summary>Q&amp;A about this meeting (written by the Meetings window).</summary>
     public string QaPath { get; private set; } = "";
+    /// <summary>English study notes (written by the Meetings window).</summary>
+    public string LearnPath { get; private set; } = "";
 
     public TranscriptWriter(string root, string meetingType, DateTimeOffset sessionStart,
         ILogger<TranscriptWriter> log, bool writeSrt = false)
@@ -65,6 +67,7 @@ public sealed class TranscriptWriter
         SrtPath = stem + ".srt";
         AnalysisPath = stem + MeetingLibrary.AnalysisSuffix;
         QaPath = stem + MeetingLibrary.QaSuffix;
+        LearnPath = stem + MeetingLibrary.LearnSuffix;
     }
 
     /// <summary>
@@ -80,12 +83,14 @@ public sealed class TranscriptWriter
             var oldFiles = new[] { FullPath, EnglishPath, SrtPath };
             var oldAnalysis = AnalysisPath;
             var oldQa = QaPath;
+            var oldLearn = LearnPath;
             SetLocation(meetingType);
             WriteAllLocked();
             try
             {
                 if (File.Exists(oldAnalysis)) File.Move(oldAnalysis, AnalysisPath, overwrite: true);
                 if (File.Exists(oldQa)) File.Move(oldQa, QaPath, overwrite: true);
+                if (File.Exists(oldLearn)) File.Move(oldLearn, LearnPath, overwrite: true);
                 foreach (var f in oldFiles) if (File.Exists(f)) File.Delete(f);
                 if (!Directory.EnumerateFileSystemEntries(oldFolder).Any()) Directory.Delete(oldFolder);
             }

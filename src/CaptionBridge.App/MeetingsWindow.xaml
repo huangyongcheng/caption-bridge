@@ -3,18 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Caption Bridge — Meetings" Width="1120" Height="700" MinWidth="820" MinHeight="460"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
-        Background="#FFF4F6F9" UseLayoutRounding="True">
+        Background="{DynamicResource Bg}" UseLayoutRounding="True">
     <Window.Resources>
-        <SolidColorBrush x:Key="Accent" Color="#FF2F80D0" />
-        <SolidColorBrush x:Key="Line" Color="#FFDDE3EA" />
-        <SolidColorBrush x:Key="Muted" Color="#FF6B7785" />
+        <!-- Standard controls follow the light/dark theme (Themes.xaml). -->
+        <Style TargetType="TabItem" BasedOn="{StaticResource ThemedTabItem}" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource ThemedComboBox}" />
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThemedScrollBar}" />
+        <Style TargetType="TextBox" BasedOn="{StaticResource ThemedTextBox}" />
 
         <Style x:Key="ToolButton" TargetType="Button">
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="Background" Value="White" />
-            <Setter Property="Foreground" Value="#FF1F2933" />
-            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -25,7 +27,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bg" Property="Opacity" Value="0.45" />
@@ -36,8 +38,8 @@
             </Setter>
         </Style>
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
-            <Setter Property="Background" Value="{StaticResource Accent}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
@@ -49,17 +51,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bg" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                        <Border x:Name="Bg" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                                 CornerRadius="12" Padding="10,3">
-                            <TextBlock x:Name="Tx" Text="{Binding Label}" Foreground="#FF1F2933" FontSize="12" />
+                            <TextBlock x:Name="Tx" Text="{Binding Label}" Foreground="{DynamicResource Ink}" FontSize="12" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Accent}" />
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
                                 <Setter TargetName="Tx" Property="Foreground" Value="White" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -79,11 +81,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#FFF0F4F9" />
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#FFE4EFFB" />
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource Selected}" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -91,14 +93,14 @@
             </Setter>
         </Style>
 
-        <Style x:Key="Reader" TargetType="TextBox">
+        <Style x:Key="Reader" TargetType="TextBox" BasedOn="{StaticResource ThemedTextBox}">
             <Setter Property="IsReadOnly" Value="True" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="14,10" />
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
             <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
         </Style>
     </Window.Resources>
@@ -114,17 +116,23 @@
         </Grid.RowDefinitions>
 
         <!-- Left: filters + list -->
-        <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="14,14,14,8">
                     <Button DockPanel.Dock="Right" Content="↻" ToolTip="Reload the list" Click="OnRefresh"
                             Style="{StaticResource ToolButton}" Margin="0" Padding="9,3" />
-                    <TextBlock Text="Meetings" FontSize="20" FontWeight="SemiBold" Foreground="#FF1F2933" />
+                    <Button x:Name="ThemeButton" DockPanel.Dock="Right" Content="🌙" Click="OnThemeButton"
+                            ToolTip="Switch between light and dark mode"
+                            Style="{StaticResource ToolButton}" Margin="0,0,6,0" Padding="8,3" />
+                    <Button DockPanel.Dock="Right" Content="💬 Live captions" Click="OnOverlayButton"
+                            ToolTip="Show or hide the live caption overlay (the window that shows Teams captions and their translation)"
+                            Style="{StaticResource PrimaryButton}" Padding="10,3" />
+                    <TextBlock Text="Meetings" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                 </DockPanel>
                 <Grid DockPanel.Dock="Top" Margin="14,0,14,10">
-                    <TextBox x:Name="SearchBox" Padding="8,6" BorderBrush="{StaticResource Line}" TextChanged="OnSearchChanged"
+                    <TextBox x:Name="SearchBox" Padding="8,6" BorderBrush="{DynamicResource Line}" TextChanged="OnSearchChanged"
                              ToolTip="Search in dates, speakers and what was said" />
-                    <TextBlock Text="🔍  Search speakers or words…" Foreground="{StaticResource Muted}" IsHitTestVisible="False"
+                    <TextBlock Text="🔍  Search speakers or words…" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"
                                Margin="11,0,0,0" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -145,7 +153,7 @@
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
                 </ListBox>
-                <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource Line}" />
+                <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
                 <Grid>
                     <ListBox x:Name="MeetingList" BorderThickness="0" Background="Transparent"
                              ItemContainerStyle="{StaticResource MeetingItem}" SelectionChanged="OnMeetingSelected"
@@ -160,20 +168,20 @@
                                         </Border>
                                         <TextBlock DockPanel.Dock="Right" Text="✨" ToolTip="Has an AI analysis" Margin="6,0,0,0" VerticalAlignment="Center"
                                                    Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVisibility}}" />
-                                        <TextBlock Text="{Binding DateText}" FontWeight="SemiBold" FontSize="14" Foreground="#FF1F2933"
+                                        <TextBlock Text="{Binding DateText}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource Ink}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                        <Border Background="#FFE4EFFB" CornerRadius="3" Padding="6,1" Margin="0,0,8,0">
-                                            <TextBlock Text="{Binding Type}" Foreground="#FF1D5FA3" FontSize="11" FontWeight="SemiBold" />
+                                        <Border Background="{DynamicResource Selected}" CornerRadius="3" Padding="6,1" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Type}" Foreground="{DynamicResource ChipText}" FontSize="11" FontWeight="SemiBold" />
                                         </Border>
-                                        <TextBlock Text="{Binding MetaText}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding MetaText}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock x:Name="EmptyList" Text="No meetings found." Foreground="{StaticResource Muted}" Margin="20"
+                    <TextBlock x:Name="EmptyList" Text="No meetings found." Foreground="{DynamicResource Muted}" Margin="20"
                                HorizontalAlignment="Center" VerticalAlignment="Top" TextWrapping="Wrap" TextAlignment="Center"
                                Visibility="Collapsed" />
                 </Grid>
@@ -188,27 +196,27 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0">
-                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Foreground="#FF1F2933" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="SubText" Foreground="{StaticResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="SubText" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <DockPanel Grid.Row="1" Margin="0,12,0,12" LastChildFill="False">
                 <Button DockPanel.Dock="Left" x:Name="AnalyzeButton" Content="✨ Analyze with AI" Click="OnAnalyze" Style="{StaticResource PrimaryButton}" />
                 <Button DockPanel.Dock="Left" Content="📂 Open folder" Click="OnOpenFolder" Style="{StaticResource ToolButton}" />
                 <Button DockPanel.Dock="Left" Content="📋 Copy" Click="OnCopy" Style="{StaticResource ToolButton}"
                         ToolTip="Copy the text of the tab you are looking at" />
-                <TextBlock DockPanel.Dock="Left" Text="Move to:" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="6,0,6,0" />
+                <TextBlock DockPanel.Dock="Left" Text="Move to:" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="6,0,6,0" />
                 <ComboBox DockPanel.Dock="Left" x:Name="MoveBox" MinWidth="130" VerticalAlignment="Center" Padding="8,5"
                           SelectionChanged="OnMoveSelected" ToolTip="Move this meeting to another type's folder" />
                 <Button DockPanel.Dock="Right" x:Name="DeleteButton" Content="🗑 Delete" Click="OnDelete" Style="{StaticResource ToolButton}" Margin="0"
-                        Foreground="#FFB42318" ToolTip="Send this meeting's folder to the Recycle Bin" />
+                        Foreground="{DynamicResource Danger}" ToolTip="Send this meeting's folder to the Recycle Bin" />
             </DockPanel>
-            <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Background="White">
-                <TabControl x:Name="Tabs" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Background="White" Margin="1">
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Background="{DynamicResource Surface}">
+                <TabControl x:Name="Tabs" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Surface}" Margin="1">
                     <TabItem Header="  ✨ AI analysis  ">
                         <Grid>
                             <TextBox x:Name="AnalysisText" Style="{StaticResource Reader}" />
                             <StackPanel x:Name="NoAnalysis" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
-                                <TextBlock x:Name="NoAnalysisText" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource Muted}" FontSize="14"
+                                <TextBlock x:Name="NoAnalysisText" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="14"
                                            Text="No analysis yet. “Analyze with AI” sends the English transcript to Claude and returns a Vietnamese summary, key points, decisions, action items and follow-up questions." />
                             </StackPanel>
                         </Grid>
@@ -219,16 +227,61 @@
                     <TabItem Header="  English only  ">
                         <TextBox x:Name="EnglishText" Style="{StaticResource Reader}" />
                     </TabItem>
+                    <TabItem Header="  🎓 Learn English  ">
+                        <Grid Background="{DynamicResource SurfaceAlt}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="220" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="1.15*" MinWidth="260" />
+                            </Grid.ColumnDefinitions>
+                            <DockPanel Grid.Column="0">
+                                <DockPanel DockPanel.Dock="Top" Margin="10,8,8,6">
+                                    <Button DockPanel.Dock="Left" x:Name="LearnAllButton" Content="✨ Analyze all" Click="OnLearnAll"
+                                            Style="{StaticResource ToolButton}" FontSize="12" Padding="10,4"
+                                            ToolTip="Analyze every sentence of this meeting now (otherwise a sentence is analyzed when you click it)" />
+                                    <CheckBox DockPanel.Dock="Right" x:Name="SpeakOnClickCheck" Content="🔊 Tự đọc câu" Style="{StaticResource ThemedCheckBox}"
+                                              FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
+                                              Checked="OnSpeakOnClickChanged" Unchecked="OnSpeakOnClickChanged"
+                                              ToolTip="Bấm vào một câu thì tự đọc to câu đó (tiếng Anh)" />
+                                    <TextBlock x:Name="LearnProgress" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <ListBox x:Name="LearnList" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Surface}"
+                                         ItemContainerStyle="{StaticResource MeetingItem}" SelectionChanged="OnLearnSelected"
+                                         PreviewMouseLeftButtonUp="OnLearnClicked"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Mark}" Foreground="{DynamicResource Good}" FontSize="12" Margin="6,0,0,0"
+                                                               ToolTip="{Binding MarkTip}" />
+                                                    <TextBlock Text="{Binding Header}" Foreground="{DynamicResource Muted}" FontSize="11" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Text}" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding Vi}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,2,0,0"
+                                                           Visibility="{Binding HasVi, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{DynamicResource Line}" />
+                            <ScrollViewer Grid.Column="2" x:Name="LearnScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="LearnDetail" Margin="16,12,16,16" />
+                            </ScrollViewer>
+                        </Grid>
+                    </TabItem>
                     <TabItem Header="  💬 Ask AI  ">
-                        <DockPanel Background="#FFF7F9FC">
+                        <DockPanel Background="{DynamicResource SurfaceAlt}">
                             <DockPanel DockPanel.Dock="Bottom" Margin="12,6,12,12">
                                 <Button DockPanel.Dock="Right" x:Name="AskButton" Content="Send  ⏎" Click="OnAsk"
                                         Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" VerticalAlignment="Bottom" />
                                 <Grid>
                                     <TextBox x:Name="AskBox" Padding="10,8" FontSize="14" TextWrapping="Wrap" MaxHeight="96"
-                                             BorderBrush="{StaticResource Line}" VerticalScrollBarVisibility="Auto"
+                                             BorderBrush="{DynamicResource Line}" VerticalScrollBarVisibility="Auto"
                                              PreviewKeyDown="OnAskKeyDown" />
-                                    <TextBlock Text="Hỏi về cuộc họp này…  (Enter để gửi)" Foreground="{StaticResource Muted}" FontSize="14"
+                                    <TextBlock Text="Hỏi về cuộc họp này…  (Enter để gửi)" Foreground="{DynamicResource Muted}" FontSize="14"
                                                IsHitTestVisible="False" Margin="13,0,0,0" VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -252,11 +305,16 @@
                 </TabControl>
             </Border>
         </Grid>
-        <TextBlock Grid.Column="1" x:Name="NoSelection" Text="Select a meeting on the left." Foreground="{StaticResource Muted}" FontSize="15"
+        <TextBlock Grid.Column="1" x:Name="NoSelection" Text="Select a meeting on the left." Foreground="{DynamicResource Muted}" FontSize="15"
                    HorizontalAlignment="Center" VerticalAlignment="Center" />
 
-        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,5">
-            <TextBlock x:Name="StatusText" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,5">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="⚙ Settings" Click="OnSettingsButton" Style="{StaticResource ToolButton}"
+                        Margin="10,0,0,0" Padding="9,2" FontSize="12" ToolTip="API key, theme, overlay, transcripts…" />
+                <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+            </DockPanel>
         </Border>
     </Grid>
 </Window>
